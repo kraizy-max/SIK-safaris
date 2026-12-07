@@ -1,0 +1,6 @@
+{
+  "name": "SIK Safaris — Explore, Chill & Create Memories",
+  "description": "East African safari adventures, Uganda beach trips, digital QR ticket passes, ticket design studio, and mobile QR check-in.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

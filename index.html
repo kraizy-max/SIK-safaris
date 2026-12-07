@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIK Safaris — Explore, Chill &amp; Create Memories</title>
+    <meta name="description" content="Your perfect guide to East African safari adventures and unforgettable trips across Uganda's iconic beaches and islands." />
+    <meta property="og:title" content="SIK Safaris — Explore, Chill &amp; Create Memories" />
+    <meta property="og:description" content="Your perfect guide to East African safari adventures and unforgettable trips across Uganda's iconic beaches and islands." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('sik_safaris_theme_v1');
+          var theme = raw ? JSON.parse(raw) : 'light';
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F6F8F5] dark:bg-[#0F140E] text-[#181D17] dark:text-[#EEF2EC] antialiased selection:bg-[#4A6B47]/20 selection:text-[#181D17] dark:selection:text-[#EEF2EC]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

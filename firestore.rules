@@ -1,0 +1,977 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Safety Net: Default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'kasuleismail01@gmail.com' ||
+        request.auth.token.email == 'kintuimransakho91@gmail.com' ||
+        request.auth.token.email == 'artdirectorjames@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedOrganizerOwner(orgId) {
+      return isVerifiedUser() &&
+        isValidId(orgId) &&
+        exists(/databases/$(database)/documents/organizers/$(orgId)) &&
+        get(/databases/$(database)/documents/organizers/$(orgId)).data.email == request.auth.token.email &&
+        get(/databases/$(database)/documents/organizers/$(orgId)).data.status == 'approved';
+    }
+
+    function isOwnerUid(uid) {
+      return isVerifiedUser() && uid is string && uid == request.auth.uid;
+    }
+
+    function isSameEmail(email) {
+      return isVerifiedUser() &&
+        email is string &&
+        request.auth.token.email is string &&
+        email == request.auth.token.email;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isOptionalMap(data, field) {
+      return !(field in data) || (data[field] is map);
+    }
+
+    function isOptionalList(data, field, maxItems) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxItems);
+    }
+
+    function isValidStringArray(arr, maxItems) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedByEmail', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedByEmail', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 160 &&
+        data.grantedByEmail is string && data.grantedByEmail.size() > 3 && data.grantedByEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['id', 'uid', 'name', 'email', 'isLocked', 'createdAtIso', 'lastSignedInAtIso', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'phone', 'whatsapp', 'avatarUrl',
+          'invitedByOrganizerId', 'invitedByOrganizerName', 'inviteCodeUsed',
+          'isLocked', 'lockedAt', 'lockedReason', 'failedLoginAttempts',
+          'emailVerifiedAt', 'policiesAcceptedAt',
+          'createdAtIso', 'lastSignedInAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        isOptionalString(data, 'avatarUrl', 200000) &&
+        isOptionalString(data, 'invitedByOrganizerId', 128) &&
+        isOptionalString(data, 'invitedByOrganizerName', 140) &&
+        isOptionalString(data, 'inviteCodeUsed', 40) &&
+        data.isLocked is bool &&
+        isOptionalString(data, 'lockedAt', 64) &&
+        isOptionalString(data, 'lockedReason', 240) &&
+        isOptionalNumber(data, 'failedLoginAttempts') &&
+        isOptionalString(data, 'emailVerifiedAt', 64) &&
+        isOptionalString(data, 'policiesAcceptedAt', 64) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.lastSignedInAtIso is string && data.lastSignedInAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoOwner(data) {
+      return data.keys().hasAll(['id', 'email', 'name', 'phone', 'isPrimary', 'hasPasswordSet', 'createdAtIso', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'email', 'name', 'phone', 'whatsapp', 'avatarUrl',
+          'isPrimary', 'hasPasswordSet', 'policiesAcceptedAt', 'addedByEmail',
+          'createdAtIso', 'lastSignedInAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'uid', 128) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        isOptionalString(data, 'avatarUrl', 200000) &&
+        data.isPrimary is bool &&
+        data.hasPasswordSet is bool &&
+        isOptionalString(data, 'policiesAcceptedAt', 64) &&
+        isOptionalString(data, 'addedByEmail', 160) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        isOptionalString(data, 'lastSignedInAtIso', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrganizer(data) {
+      return data.keys().hasAll([
+          'id', 'businessName', 'contactPerson', 'email', 'phone',
+          'country', 'location', 'status', 'commissionRatePct',
+          'hasUnreadViolation', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'businessName', 'contactPerson', 'email', 'phone', 'whatsapp',
+          'country', 'location', 'avatarUrl', 'logoUrl', 'initials', 'notes',
+          'status', 'commissionRatePct', 'commissionCollectedUsd', 'inviteCode',
+          'hasUnreadViolation', 'kickedReason', 'kickedAt', 'approvedAt',
+          'approvedByEmail', 'policiesAcceptedAt', 'dashboardDesign', 'ticketDesign',
+          'commissionPayments', 'violations', 'createdAtIso', 'updatedAtIso',
+          'lastSignedInAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'uid', 128) &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140 &&
+        data.contactPerson is string && data.contactPerson.size() >= 1 && data.contactPerson.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        data.country is string && data.country.size() <= 60 &&
+        data.location is string && data.location.size() <= 120 &&
+        isOptionalString(data, 'avatarUrl', 200000) &&
+        isOptionalString(data, 'logoUrl', 200000) &&
+        isOptionalString(data, 'initials', 8) &&
+        isOptionalString(data, 'notes', 600) &&
+        data.status in ['pending', 'approved', 'kicked'] &&
+        data.commissionRatePct is number && data.commissionRatePct >= 0 && data.commissionRatePct <= 100 &&
+        isOptionalNumber(data, 'commissionCollectedUsd') &&
+        isOptionalString(data, 'inviteCode', 40) &&
+        data.hasUnreadViolation is bool &&
+        isOptionalString(data, 'kickedReason', 300) &&
+        isOptionalString(data, 'kickedAt', 64) &&
+        isOptionalString(data, 'approvedAt', 64) &&
+        isOptionalString(data, 'approvedByEmail', 160) &&
+        isOptionalString(data, 'policiesAcceptedAt', 64) &&
+        isOptionalMap(data, 'dashboardDesign') &&
+        isOptionalMap(data, 'ticketDesign') &&
+        isOptionalList(data, 'commissionPayments', 200) &&
+        isOptionalList(data, 'violations', 200) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 64 &&
+        isOptionalString(data, 'lastSignedInAtIso', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncomingEvent(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'eventType', 'location', 'country', 'eventDate',
+          'durationLabel', 'pickupPoints', 'imageUrl', 'summary',
+          'highlights', 'likesCount', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'eventType', 'location', 'country', 'eventDate',
+          'durationLabel', 'durationDays', 'priceUsd', 'priceCurrency',
+          'priceAmount', 'spotsAvailable', 'pickupPoints', 'imageUrl', 'summary',
+          'highlights', 'likesCount', 'organizerId', 'organiserId', 'organizerName',
+          'authorUid', 'createdByRole', 'approvalStatus', 'createdAtIso',
+          'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.eventType in ['adventure', 'trip'] &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+        data.country is string && data.country.size() <= 60 &&
+        data.eventDate is string && data.eventDate.size() <= 30 &&
+        data.durationLabel is string && data.durationLabel.size() <= 60 &&
+        isOptionalNumber(data, 'durationDays') &&
+        isOptionalNumber(data, 'priceUsd') &&
+        isOptionalString(data, 'priceCurrency', 10) &&
+        isOptionalNumber(data, 'priceAmount') &&
+        isOptionalNumber(data, 'spotsAvailable') &&
+        isValidStringArray(data.pickupPoints, 20) &&
+        data.imageUrl is string && data.imageUrl.size() <= 600000 &&
+        data.summary is string && data.summary.size() <= 800 &&
+        isValidStringArray(data.highlights, 15) &&
+        data.likesCount is number && data.likesCount >= 0 &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organiserId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        isOptionalString(data, 'authorUid', 128) &&
+        isOptionalString(data, 'createdByRole', 24) &&
+        (!('createdByRole' in data) || data.createdByRole in ['organiser', 'owner', 'traveler']) &&
+        isOptionalString(data, 'approvalStatus', 24) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected']) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEventLike(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'likedAtIso', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'phone', 'whatsapp', 'avatarUrl', 'likedAtIso', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() <= 120 &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        isOptionalString(data, 'avatarUrl', 200000) &&
+        data.likedAtIso is string && data.likedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll([
+          'id', 'packageType', 'title', 'country', 'region', 'category',
+          'durationDays', 'maxGuests', 'pricePerPersonUsd', 'bestSeason',
+          'imageUrl', 'imageAlt', 'summary', 'included', 'itinerary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'packageType', 'title', 'country', 'region', 'category',
+          'durationDays', 'maxGuests', 'pricePerPersonUsd', 'priceCurrency',
+          'priceAmount', 'bestSeason', 'imageUrl', 'imageAlt', 'summary',
+          'included', 'itinerary', 'organizerId', 'organiserId', 'organizerName',
+          'createdByRole', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.packageType in ['adventure', 'trip'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.country is string && data.country.size() <= 60 &&
+        data.region is string && data.region.size() <= 120 &&
+        data.category is string && data.category.size() <= 60 &&
+        data.durationDays is number && data.durationDays >= 1 &&
+        data.maxGuests is number && data.maxGuests >= 0 &&
+        data.pricePerPersonUsd is number && data.pricePerPersonUsd >= 0 &&
+        isOptionalString(data, 'priceCurrency', 10) &&
+        isOptionalNumber(data, 'priceAmount') &&
+        data.bestSeason is string && data.bestSeason.size() <= 80 &&
+        data.imageUrl is string && data.imageUrl.size() <= 600000 &&
+        data.imageAlt is string && data.imageAlt.size() <= 200 &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        isValidStringArray(data.included, 25) &&
+        data.itinerary is list && data.itinerary.size() <= 30 &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organiserId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        isOptionalString(data, 'createdByRole', 24) &&
+        (!('createdByRole' in data) || data.createdByRole in ['organiser', 'owner', 'traveler']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrganizerOffer(data) {
+      return data.keys().hasAll([
+          'id', 'organizerName', 'title', 'offerType', 'destination', 'country',
+          'durationDays', 'durationLabel', 'pricePerPersonUsd', 'imageUrl',
+          'summary', 'highlights', 'active', 'createdAtIso', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'organizerId', 'organiserId', 'organizerName', 'organizerLocation',
+          'createdByRole', 'partnerId', 'title',
+          'offerType', 'destination', 'country', 'departureDate', 'durationDays',
+          'durationLabel', 'pricePerPersonUsd', 'priceCurrency', 'priceAmount',
+          'pickupPoints', 'spotsAvailable', 'imageUrl', 'summary', 'highlights',
+          'active', 'approvalStatus', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organiserId', 128) &&
+        data.organizerName is string && data.organizerName.size() <= 140 &&
+        isOptionalString(data, 'organizerLocation', 120) &&
+        isOptionalString(data, 'createdByRole', 24) &&
+        (!('createdByRole' in data) || data.createdByRole in ['organiser', 'owner', 'traveler']) &&
+        isOptionalString(data, 'partnerId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.offerType in ['adventure', 'trip'] &&
+        data.destination is string && data.destination.size() <= 120 &&
+        data.country is string && data.country.size() <= 60 &&
+        isOptionalString(data, 'departureDate', 30) &&
+        data.durationDays is number && data.durationDays >= 1 &&
+        data.durationLabel is string && data.durationLabel.size() <= 60 &&
+        data.pricePerPersonUsd is number && data.pricePerPersonUsd >= 0 &&
+        isOptionalString(data, 'priceCurrency', 10) &&
+        isOptionalNumber(data, 'priceAmount') &&
+        (!('pickupPoints' in data) || isValidStringArray(data.pickupPoints, 20)) &&
+        isOptionalNumber(data, 'spotsAvailable') &&
+        data.imageUrl is string && data.imageUrl.size() <= 600000 &&
+        data.summary is string && data.summary.size() <= 800 &&
+        isValidStringArray(data.highlights, 15) &&
+        data.active is bool &&
+        isOptionalString(data, 'approvalStatus', 24) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected']) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'reference', 'packageId', 'packageTitle', 'packageType',
+          'country', 'departureDate', 'durationDays', 'campTier', 'guests',
+          'travelerName', 'travelerEmail', 'totalUsd', 'status',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'reference', 'packageId', 'packageTitle', 'packageType',
+          'country', 'departureDate', 'durationDays', 'campTier', 'guests',
+          'travelerName', 'travelerEmail', 'travelerPhone', 'travelerWhatsapp',
+          'specialRequests', 'totalUsd', 'amountPaidUsd', 'paymentStatus',
+          'lastPaymentMethod', 'lastPaymentReceipt', 'lastPaidAt', 'status',
+          'organizerId', 'organizerName', 'organizerEmail', 'inviteCodeUsed',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.reference is string && data.reference.size() <= 40 &&
+        data.packageId is string && data.packageId.size() <= 128 &&
+        data.packageTitle is string && data.packageTitle.size() <= 160 &&
+        data.packageType in ['adventure', 'trip'] &&
+        data.country is string && data.country.size() <= 60 &&
+        data.departureDate is string && data.departureDate.size() <= 30 &&
+        data.durationDays is number && data.durationDays >= 1 &&
+        data.campTier is string && data.campTier.size() <= 60 &&
+        data.guests is number && data.guests >= 1 &&
+        data.travelerName is string && data.travelerName.size() <= 120 &&
+        data.travelerEmail is string && data.travelerEmail.size() <= 160 &&
+        isOptionalString(data, 'travelerPhone', 40) &&
+        isOptionalString(data, 'travelerWhatsapp', 40) &&
+        isOptionalString(data, 'specialRequests', 1000) &&
+        data.totalUsd is number && data.totalUsd >= 0 &&
+        isOptionalNumber(data, 'amountPaidUsd') &&
+        isOptionalString(data, 'paymentStatus', 40) &&
+        isOptionalString(data, 'lastPaymentMethod', 40) &&
+        isOptionalString(data, 'lastPaymentReceipt', 60) &&
+        isOptionalString(data, 'lastPaidAt', 64) &&
+        data.status in ['Confirmed', 'Pending Payment', 'Pending Quote', 'Cancelled'] &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        isOptionalString(data, 'organizerEmail', 160) &&
+        isOptionalString(data, 'inviteCodeUsed', 40) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'receiptNumber', 'kind', 'payerName', 'payerEmail',
+          'method', 'currency', 'amountPaid', 'amountUsd', 'commissionUsd',
+          'organizerNetUsd', 'status', 'providerRef', 'gatewayMode',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'receiptNumber', 'kind', 'bookingId', 'bookingReference',
+          'packageTitle', 'organizerId', 'organizerName', 'payerName', 'payerEmail',
+          'payerPhone', 'method', 'currency', 'amountPaid', 'amountUsd',
+          'commissionUsd', 'organizerNetUsd', 'status', 'providerRef',
+          'cardBrand', 'cardLast4', 'gatewayMode', 'note',
+          'verifiedByEmail', 'verifiedAt', 'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.receiptNumber is string && data.receiptNumber.size() <= 60 &&
+        data.kind in ['booking', 'commission'] &&
+        isOptionalString(data, 'bookingId', 128) &&
+        isOptionalString(data, 'bookingReference', 40) &&
+        isOptionalString(data, 'packageTitle', 160) &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        data.payerName is string && data.payerName.size() <= 120 &&
+        data.payerEmail is string && data.payerEmail.size() <= 160 &&
+        isOptionalString(data, 'payerPhone', 40) &&
+        data.method is string && data.method.size() <= 40 &&
+        data.currency is string && data.currency.size() <= 10 &&
+        data.amountPaid is number && data.amountPaid >= 0 &&
+        data.amountUsd is number && data.amountUsd >= 0 &&
+        data.commissionUsd is number && data.commissionUsd >= 0 &&
+        data.organizerNetUsd is number && data.organizerNetUsd >= 0 &&
+        data.status in ['completed', 'pending_verification', 'failed', 'refunded'] &&
+        data.providerRef is string && data.providerRef.size() <= 120 &&
+        isOptionalString(data, 'cardBrand', 40) &&
+        isOptionalString(data, 'cardLast4', 8) &&
+        data.gatewayMode in ['merchant_direct', 'live_flutterwave', 'live_stripe'] &&
+        isOptionalString(data, 'note', 400) &&
+        isOptionalString(data, 'verifiedByEmail', 160) &&
+        isOptionalString(data, 'verifiedAt', 64) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'tripId', 'tripTitle', 'bookingId',
+          'travelerName', 'rating', 'comment', 'createdAtIso', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'tripId', 'tripTitle', 'bookingId', 'organizerId',
+          'organizerName', 'travelerName', 'rating', 'comment',
+          'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.tripId is string && data.tripId.size() <= 128 &&
+        data.tripTitle is string && data.tripTitle.size() <= 160 &&
+        data.bookingId is string && data.bookingId.size() <= 128 &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        data.travelerName is string && data.travelerName.size() <= 120 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1200 &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll([
+          'id', 'businessName', 'category', 'contactPerson', 'phone',
+          'country', 'location', 'status', 'commissionRatePct',
+          'totalRevenueUsd', 'paidOutUsd', 'onboardedDate', 'transactions',
+          'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'businessName', 'category', 'contactPerson', 'email', 'phone',
+          'whatsapp', 'country', 'location', 'status', 'commissionRatePct',
+          'referralsCount', 'totalRevenueUsd', 'paidOutUsd', 'onboardedDate',
+          'nextFollowUpDate', 'managedByEmail', 'notes', 'transactions',
+          'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.businessName is string && data.businessName.size() <= 140 &&
+        data.category is string && data.category.size() <= 60 &&
+        data.contactPerson is string && data.contactPerson.size() <= 120 &&
+        isOptionalString(data, 'email', 160) &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        data.country is string && data.country.size() <= 60 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.status in ['Active', 'Onboarding', 'Paused', 'Archived'] &&
+        data.commissionRatePct is number && data.commissionRatePct >= 0 && data.commissionRatePct <= 100 &&
+        isOptionalNumber(data, 'referralsCount') &&
+        data.totalRevenueUsd is number &&
+        data.paidOutUsd is number &&
+        data.onboardedDate is string && data.onboardedDate.size() <= 64 &&
+        isOptionalString(data, 'nextFollowUpDate', 64) &&
+        isOptionalString(data, 'managedByEmail', 160) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.transactions is list && data.transactions.size() <= 200 &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data, configId) {
+      return data.keys().hasAll(['id', 'payload', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'payload', 'createdAt', 'updatedAt']) &&
+        data.id == configId &&
+        data.id is string && data.id.size() <= 64 &&
+        data.payload is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll([
+          'id', 'ticketCode', 'qrToken', 'packageTitle', 'packageType',
+          'departureDate', 'holderName', 'guestsCount', 'paymentStatus', 'status',
+          'issuedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'ticketCode', 'qrToken', 'bookingId', 'bookingReference',
+          'packageId', 'packageTitle', 'packageType', 'country', 'departureDate',
+          'holderName', 'secondaryHolderName', 'holderEmail', 'holderPhone',
+          'holderWhatsapp', 'guestsCount', 'guestsList', 'batchId', 'batchIndex',
+          'batchTotal', 'paymentStatus', 'paymentCurrency', 'totalAmount',
+          'amountPaid', 'balanceAmount', 'ticketTier', 'status', 'designId',
+          'notes', 'organizerId', 'organizerName', 'organizerEmail',
+          'organizerPhone', 'organizerInitials', 'organizerLogoUrl',
+          'usedAt', 'usedByDeviceId', 'usedByDeviceName', 'scanHistory',
+          'issuedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'uid', 128) &&
+        data.ticketCode is string && data.ticketCode.size() <= 40 &&
+        data.qrToken is string && data.qrToken.size() <= 120 &&
+        isOptionalString(data, 'bookingId', 128) &&
+        isOptionalString(data, 'bookingReference', 40) &&
+        isOptionalString(data, 'packageId', 128) &&
+        data.packageTitle is string && data.packageTitle.size() <= 160 &&
+        data.packageType in ['adventure', 'trip'] &&
+        isOptionalString(data, 'country', 60) &&
+        data.departureDate is string && data.departureDate.size() <= 30 &&
+        data.holderName is string && data.holderName.size() <= 120 &&
+        isOptionalString(data, 'secondaryHolderName', 120) &&
+        isOptionalString(data, 'holderEmail', 160) &&
+        isOptionalString(data, 'holderPhone', 40) &&
+        isOptionalString(data, 'holderWhatsapp', 40) &&
+        data.guestsCount is number && data.guestsCount >= 1 &&
+        isOptionalList(data, 'guestsList', 60) &&
+        isOptionalString(data, 'batchId', 80) &&
+        isOptionalNumber(data, 'batchIndex') &&
+        isOptionalNumber(data, 'batchTotal') &&
+        data.paymentStatus is string && data.paymentStatus.size() <= 40 &&
+        isOptionalString(data, 'paymentCurrency', 10) &&
+        isOptionalNumber(data, 'totalAmount') &&
+        isOptionalNumber(data, 'amountPaid') &&
+        isOptionalNumber(data, 'balanceAmount') &&
+        isOptionalString(data, 'ticketTier', 30) &&
+        data.status in ['approved', 'used', 'revoked'] &&
+        isOptionalString(data, 'designId', 80) &&
+        isOptionalString(data, 'notes', 600) &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        isOptionalString(data, 'organizerEmail', 160) &&
+        isOptionalString(data, 'organizerPhone', 40) &&
+        isOptionalString(data, 'organizerInitials', 8) &&
+        isOptionalString(data, 'organizerLogoUrl', 200000) &&
+        isOptionalString(data, 'usedAt', 64) &&
+        isOptionalString(data, 'usedByDeviceId', 128) &&
+        isOptionalString(data, 'usedByDeviceName', 120) &&
+        isOptionalList(data, 'scanHistory', 50) &&
+        data.issuedAtIso is string && data.issuedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'email', 'destination', 'travelMonth', 'groupSize',
+          'message', 'read', 'submittedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'phone', 'whatsapp', 'inquiryType',
+          'destination', 'travelMonth', 'groupSize', 'message',
+          'organizerId', 'targetTravelerEmail', 'targetTravelerName',
+          'targetOfferId', 'targetTripTitle', 'connectionStatus', 'read',
+          'submittedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'uid', 128) &&
+        data.name is string && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        isOptionalString(data, 'inquiryType', 60) &&
+        data.destination is string && data.destination.size() <= 160 &&
+        data.travelMonth is string && data.travelMonth.size() <= 60 &&
+        data.groupSize is number && data.groupSize >= 0 &&
+        data.message is string && data.message.size() <= 1200 &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'targetTravelerEmail', 160) &&
+        isOptionalString(data, 'targetTravelerName', 120) &&
+        isOptionalString(data, 'targetOfferId', 128) &&
+        isOptionalString(data, 'targetTripTitle', 160) &&
+        isOptionalString(data, 'connectionStatus', 40) &&
+        data.read is bool &&
+        data.submittedAtIso is string && data.submittedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'id', 'clientEmail', 'clientName', 'senderRole',
+          'text', 'sentAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'clientEmail', 'clientName', 'senderRole',
+          'text', 'sentAtIso', 'readByOwner', 'readByClient',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'uid', 128) &&
+        data.clientEmail is string && data.clientEmail.size() <= 160 &&
+        data.clientName is string && data.clientName.size() <= 120 &&
+        data.senderRole in ['owner', 'client', 'organizer'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1200 &&
+        data.sentAtIso is string && data.sentAtIso.size() <= 64 &&
+        isOptionalBool(data, 'readByOwner') &&
+        isOptionalBool(data, 'readByClient') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Connection test probe (single non-PII doc)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Dynamic Admin Grants (only Bootstrapped Owners can grant/revoke)
+    match /admins/{userId} {
+      allow get: if isAdmin() || isOwnerUid(userId);
+      allow list: if isAdmin();
+      allow create: if isBootstrappedAdmin() && isValidId(userId) && isValidAdminGrant(incoming()) &&
+        incoming().uid == userId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isBootstrappedAdmin() && isValidId(userId) && isValidAdminGrant(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'grantedByEmail', 'updatedAt']);
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    // Registered Clients (PII isolated)
+    match /clients/{clientId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().email);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            incoming().isLocked == false
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().uid == request.auth.uid &&
+            incoming().uid == existing().uid &&
+            incoming().email == existing().email &&
+            incoming().isLocked == existing().isLocked &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'whatsapp', 'avatarUrl',
+              'invitedByOrganizerId', 'invitedByOrganizerName', 'inviteCodeUsed',
+              'policiesAcceptedAt', 'lastSignedInAtIso', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(clientId);
+    }
+
+    // Co-Owners Directory & Registration State (PII isolated)
+    match /coOwners/{coOwnerId} {
+      allow get: if isAdmin() || isSameEmail(existing().email);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email);
+      allow create: if isVerifiedUser() && isValidId(coOwnerId) && isValidCoOwner(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (incoming().email == request.auth.token.email && incoming().isPrimary == false)
+        );
+      allow update: if isVerifiedUser() && isValidId(coOwnerId) && isValidCoOwner(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSameEmail(existing().email) &&
+            incoming().email == existing().email &&
+            incoming().isPrimary == existing().isPrimary &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uid', 'name', 'phone', 'whatsapp', 'avatarUrl',
+              'hasPasswordSet', 'policiesAcceptedAt', 'lastSignedInAtIso', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(coOwnerId);
+    }
+
+    // Trip Organisers (PII & financial fields isolated)
+    match /organizers/{orgId} {
+      allow get: if isAdmin() || isSameEmail(existing().email);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email);
+      allow create: if isVerifiedUser() && isValidId(orgId) && isValidOrganizer(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().email == request.auth.token.email &&
+            incoming().status == 'pending' &&
+            incoming().hasUnreadViolation == false
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(orgId) && isValidOrganizer(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSameEmail(existing().email) &&
+            existing().status == 'approved' &&
+            incoming().email == existing().email &&
+            incoming().status == existing().status &&
+            incoming().commissionRatePct == existing().commissionRatePct &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uid', 'contactPerson', 'phone', 'whatsapp', 'avatarUrl', 'logoUrl',
+              'initials', 'dashboardDesign', 'ticketDesign', 'lastSignedInAtIso',
+              'updatedAtIso', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orgId);
+    }
+
+    // Public Incoming Events Catalog (no PII)
+    match /incomingEvents/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) && isValidIncomingEvent(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in incoming() &&
+            isApprovedOrganizerOwner(incoming().organizerId) &&
+            (!('createdByRole' in incoming()) || incoming().createdByRole == 'organiser') &&
+            ('approvalStatus' in incoming() && incoming().approvalStatus == 'pending')
+          )
+        );
+      allow update: if isValidId(eventId) && isValidIncomingEvent(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in existing() &&
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId &&
+            (!('createdByRole' in incoming()) || incoming().createdByRole == 'organiser') &&
+            ('approvalStatus' in incoming() && incoming().approvalStatus == 'pending')
+          )
+        );
+      allow delete: if isValidId(eventId) && (
+        isAdmin() || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId))
+      );
+
+      // Master-Gated PII Event Likes subcollection
+      match /likes/{likeId} {
+        allow get: if isValidId(eventId) && isValidId(likeId) &&
+          (isAdmin() || isOwnerUid(existing().uid));
+        allow list: if isValidId(eventId) &&
+          (isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(likeId) &&
+          isValidEventLike(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().email == request.auth.token.email &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/incomingEvents/$(eventId));
+        allow delete: if isValidId(eventId) && isValidId(likeId) &&
+          (isAdmin() || isOwnerUid(existing().uid));
+      }
+    }
+
+    // Public Packages Catalog (no PII)
+    match /packages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(packageId) && isValidPackage(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(packageId) && isValidPackage(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    // Public Organiser Offers (no PII)
+    match /organizerOffers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create: if isValidId(offerId) && isValidOrganizerOffer(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in incoming() &&
+            isApprovedOrganizerOwner(incoming().organizerId) &&
+            (!('createdByRole' in incoming()) || incoming().createdByRole == 'organiser') &&
+            incoming().active == false &&
+            ('approvalStatus' in incoming() && incoming().approvalStatus == 'pending')
+          )
+        );
+      allow update: if isValidId(offerId) && isValidOrganizerOffer(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in existing() &&
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId &&
+            (!('createdByRole' in incoming()) || incoming().createdByRole == 'organiser') &&
+            incoming().active == false &&
+            ('approvalStatus' in incoming() && incoming().approvalStatus == 'pending')
+          )
+        );
+      allow delete: if isValidId(offerId) && (
+        isAdmin() || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId))
+      );
+    }
+
+    // Bookings (PII isolated)
+    match /bookings/{bookingId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().travelerEmail) || isSameEmail(existing().organizerEmail);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().travelerEmail == request.auth.token.email &&
+            incoming().status in ['Pending Payment', 'Pending Quote']
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().uid == request.auth.uid &&
+            existing().status != 'Cancelled' &&
+            incoming().uid == existing().uid &&
+            incoming().travelerEmail == existing().travelerEmail &&
+            incoming().status == 'Cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // In-Site Payments (PII & verification gated)
+    match /payments/{paymentId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().payerEmail);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(paymentId) && isValidPayment(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().payerEmail == request.auth.token.email &&
+            incoming().status == 'pending_verification' &&
+            'bookingId' in incoming() &&
+            exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+          )
+        );
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // Issued QR Tickets (PII & holder isolated)
+    match /tickets/{ticketId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().holderEmail) || isSameEmail(existing().organizerEmail);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(ticketId) && isValidTicket(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in incoming() &&
+            isApprovedOrganizerOwner(incoming().organizerId)
+          )
+        );
+      allow update: if isValidId(ticketId) && isValidTicket(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in existing() &&
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId
+          )
+        );
+      allow delete: if isValidId(ticketId) && (
+        isAdmin() || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId))
+      );
+    }
+
+    // Notifications & Inquiries (PII isolated)
+    match /inquiries/{inquiryId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().email);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(inquiryId) && isValidInquiry(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            incoming().read == false
+          )
+        );
+      allow update: if isAdmin() && isValidId(inquiryId) && isValidInquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // Direct Chat Messages (PII isolated)
+    match /chatMessages/{messageId} {
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().clientEmail);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(messageId) && isValidChatMessage(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().clientEmail == request.auth.token.email &&
+            incoming().senderRole == 'client'
+          )
+        );
+      allow update: if isAdmin() && isValidId(messageId) && isValidChatMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Public Reviews (no PII)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isVerifiedUser() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().uid == request.auth.uid &&
+            incoming().uid == existing().uid &&
+            incoming().bookingId == existing().bookingId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAtIso', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reviewId) && (isAdmin() || isOwnerUid(existing().uid));
+    }
+
+    // Owner-Only Business Partners
+    match /partners/{partnerId} {
+      allow get: if isAdmin() && isValidId(partnerId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(partnerId) && isValidPartner(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(partnerId) && isValidPartner(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(partnerId);
+    }
+
+    // Non-PII Site Config (pricing, payment channels, ticket design, catalogMeta)
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(configId) && isValidSiteConfig(incoming(), configId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && isValidSiteConfig(incoming(), configId) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}
