@@ -212,8 +212,9 @@ export function OrganizerOffersSection({
           type: filterType,
         });
         if (searchRequestIdRef.current !== requestId) return;
+        const rawOffers = Array.isArray(res?.offers) ? res.offers : [];
         setSearchedOffers(
-          res.offers.filter(
+          rawOffers.filter(
             (offer) =>
               (offer.createdByRole === 'owner' ||
                 (offer.createdByRole === 'organiser' && Boolean(offer.organiserId || offer.organizerId))) &&

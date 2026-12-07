@@ -1,3 +1,4 @@
+import { DEFAULT_OWNER_PRICING, SAFARI_PACKAGES } from '../safariData';
 import {
   BusinessPartner,
   CoOwnerProfile,
@@ -143,11 +144,29 @@ async function apiRequest<T>(
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
-  let data: unknown = null;
+  let rawText = '';
   try {
-    data = await res.json();
+    rawText = await res.text();
   } catch {
-    data = null;
+    rawText = '';
+  }
+
+  const contentType = res.headers.get('content-type')?.toLowerCase() ?? '';
+  const trimmed = rawText.trim();
+  const looksLikeHtml =
+    contentType.includes('text/html') ||
+    trimmed.startsWith('<!doctype') ||
+    trimmed.startsWith('<!DOCTYPE') ||
+    trimmed.startsWith('<html') ||
+    trimmed.startsWith('<');
+
+  let data: unknown = null;
+  if (!looksLikeHtml && trimmed.length > 0) {
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      data = null;
+    }
   }
 
   if (!res.ok) {
@@ -162,11 +181,27 @@ async function apiRequest<T>(
     throw err;
   }
 
+  if (looksLikeHtml || data === null || data === undefined || typeof data !== 'object') {
+    throw new Error('Backend API is unavailable (received HTML or invalid JSON response).');
+  }
+
   return data as T;
 }
 
-export function bootstrapApp(token?: string | null): Promise<BootstrapResponse> {
-  return apiRequest<BootstrapResponse>('/api/bootstrap', { token });
+export async function bootstrapApp(token?: string | null): Promise<BootstrapResponse> {
+  const res = await apiRequest<BootstrapResponse>('/api/bootstrap', { token });
+  if (!res || typeof res !== 'object') {
+    throw new Error('Invalid bootstrap response.');
+  }
+  return {
+    ...res,
+    packages:
+      Array.isArray(res.packages) && res.packages.length > 0 ? res.packages : SAFARI_PACKAGES,
+    pricingConfig:
+      res.pricingConfig && typeof res.pricingConfig === 'object'
+        ? res.pricingConfig
+        : DEFAULT_OWNER_PRICING,
+  };
 }
 
 export interface TripSearchResponse {
@@ -176,7 +211,7 @@ export interface TripSearchResponse {
   events: IncomingEvent[];
 }
 
-export function searchTripsApi(
+export async function searchTripsApi(
   params: {
     q: string;
     scope?: 'all' | 'packages' | 'offers' | 'events';
@@ -188,7 +223,13 @@ export function searchTripsApi(
   qs.set('q', params.q);
   if (params.scope) qs.set('scope', params.scope);
   if (params.type) qs.set('type', params.type);
-  return apiRequest<TripSearchResponse>(`/api/trips/search?${qs.toString()}`, { token });
+  const res = await apiRequest<TripSearchResponse>(`/api/trips/search?${qs.toString()}`, { token });
+  return {
+    query: typeof res?.query === 'string' ? res.query : params.q,
+    packages: Array.isArray(res?.packages) ? res.packages : [],
+    offers: Array.isArray(res?.offers) ? res.offers : [],
+    events: Array.isArray(res?.events) ? res.events : [],
+  };
 }
 
 export function signUpApi(payload: {

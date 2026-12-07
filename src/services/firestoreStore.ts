@@ -840,7 +840,8 @@ async function readCollectionDocs<T>(
     }
     return list;
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, colPath);
+    console.warn(`Firestore read fallback for ${colPath}:`, error);
+    return [];
   }
 }
 
@@ -874,12 +875,18 @@ export async function fetchPublicCatalogFromFirestore(): Promise<PublicFirestore
             map.set(d.id, data.payload as Record<string, unknown>);
           }
         }
-        return map;
+          return map;
       } catch (error) {
-        handleFirestoreError(error, OperationType.LIST, 'siteConfig');
+        console.warn('Firestore siteConfig read fallback:', error);
+        return new Map<string, Record<string, unknown>>();
       }
     })(),
   ]);
+
+  const safeIncomingEvents = Array.isArray(incomingEvents) ? incomingEvents : [];
+  const safePackages = Array.isArray(packages) ? packages : [];
+  const safeOrganizerOffers = Array.isArray(organizerOffers) ? organizerOffers : [];
+  const safeReviews = Array.isArray(reviews) ? reviews : [];
 
   const pricing = siteConfigs.get('pricing') as OwnerPricingConfig | undefined;
   const paymentSettings = siteConfigs.get('paymentSettings') as OwnerPaymentSettings | undefined;
@@ -891,10 +898,10 @@ export async function fetchPublicCatalogFromFirestore(): Promise<PublicFirestore
   const catalogMeta = siteConfigs.get('catalogMeta') as CatalogMetaPayload | undefined;
 
   return {
-    incomingEvents: incomingEvents.filter((ev) => !STARTER_UNAUTHORED_EVENT_IDS.includes(ev.id)),
-    packages,
-    organizerOffers: organizerOffers.filter((o) => !STARTER_UNAUTHORED_OFFER_IDS.includes(o.id)),
-    reviews,
+    incomingEvents: safeIncomingEvents.filter((ev) => !STARTER_UNAUTHORED_EVENT_IDS.includes(ev.id)),
+    packages: safePackages,
+    organizerOffers: safeOrganizerOffers.filter((o) => !STARTER_UNAUTHORED_OFFER_IDS.includes(o.id)),
+    reviews: safeReviews,
     pricingConfig: pricing,
     paymentSettings,
     contactDesk,
@@ -946,7 +953,8 @@ export async function searchOrganiserTripsInFirestore(
       }
       return list;
     } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, colPath);
+      console.warn(`Firestore search fallback for ${colPath}:`, error);
+      return [];
     }
   };
 
@@ -1025,7 +1033,7 @@ export function subscribePublicIncomingEvents(
       onUpdate(list);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'incomingEvents');
+      console.warn('Firestore incomingEvents subscription warning:', error);
     }
   );
 }
@@ -1800,55 +1808,55 @@ export async function pushOwnerSnapshotToFirestore(snapshot: {
 
   const tasks: Array<() => Promise<void>> = [];
 
-  for (const acc of snapshot.accounts) {
+  for (const acc of snapshot?.accounts ?? []) {
     const safeId = toFirestoreDocId(acc.id);
     const uid = docUidsCache.get(`clients/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncClientProfileToFirestore(acc, uid));
   }
-  for (const co of snapshot.coOwners) {
+  for (const co of snapshot?.coOwners ?? []) {
     tasks.push(() => syncCoOwnerProfileToFirestore(co));
   }
-  for (const org of snapshot.organizers) {
+  for (const org of snapshot?.organizers ?? []) {
     tasks.push(() => syncOrganizerToFirestore(org, docUidsCache.get(`organizers/${toFirestoreDocId(org.id)}`)));
   }
-  for (const ev of snapshot.incomingEvents) {
+  for (const ev of snapshot?.incomingEvents ?? []) {
     tasks.push(() => syncIncomingEventToFirestore(ev));
   }
-  for (const pkg of snapshot.packages) {
+  for (const pkg of snapshot?.packages ?? []) {
     tasks.push(() => syncPackageToFirestore(pkg));
   }
-  for (const offer of snapshot.organizerOffers) {
+  for (const offer of snapshot?.organizerOffers ?? []) {
     tasks.push(() => syncOrganizerOfferToFirestore(offer));
   }
-  for (const bk of snapshot.bookings) {
+  for (const bk of snapshot?.bookings ?? []) {
     const safeId = toFirestoreDocId(bk.id);
     const uid = docUidsCache.get(`bookings/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncBookingToFirestore(bk, uid));
   }
-  for (const pay of snapshot.payments) {
+  for (const pay of snapshot?.payments ?? []) {
     const safeId = toFirestoreDocId(pay.id);
     const uid = docUidsCache.get(`payments/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncPaymentToFirestore(pay, uid));
   }
-  for (const tkt of snapshot.tickets) {
+  for (const tkt of snapshot?.tickets ?? []) {
     tasks.push(() => syncTicketToFirestore(tkt));
   }
-  for (const inq of snapshot.inquiries) {
+  for (const inq of snapshot?.inquiries ?? []) {
     const safeId = toFirestoreDocId(inq.id);
     const uid = docUidsCache.get(`inquiries/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncInquiryToFirestore(inq, uid));
   }
-  for (const msg of snapshot.chatMessages) {
+  for (const msg of snapshot?.chatMessages ?? []) {
     const safeId = toFirestoreDocId(msg.id);
     const uid = docUidsCache.get(`chatMessages/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncChatMessageToFirestore(msg, uid));
   }
-  for (const rev of snapshot.reviews) {
+  for (const rev of snapshot?.reviews ?? []) {
     const safeId = toFirestoreDocId(rev.id);
     const uid = docUidsCache.get(`reviews/${safeId}`) || `local_${safeId}`;
     tasks.push(() => syncReviewToFirestore(rev, uid));
   }
-  for (const partner of snapshot.partners) {
+  for (const partner of snapshot?.partners ?? []) {
     tasks.push(() => syncPartnerToFirestore(partner));
   }
 

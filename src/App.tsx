@@ -27,6 +27,7 @@ import { TicketPassModal } from './components/TicketPassModal';
 import { TripHighlightsStrip } from './components/TripHighlightsStrip';
 import { WorkoutCalendar } from './components/WorkoutCalendar';
 import {
+  CURRENCY_LIST,
   DEFAULT_CONTACT_DESK,
   DEFAULT_OWNER_PRICING,
   DEFAULT_TICKET_DESIGN,
@@ -239,9 +240,13 @@ const DISMISSED_OFFER_ALERTS_KEY = 'sik_safaris_dismissed_offer_alerts_v1';
 
 function loadCurrency(): CurrencyCode {
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'USD';
     const raw = window.localStorage.getItem(SAFARI_STORAGE_KEYS.CURRENCY);
     if (!raw) return 'USD';
-    return JSON.parse(raw) as CurrencyCode;
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === 'string' && CURRENCY_LIST.includes(parsed as CurrencyCode)
+      ? (parsed as CurrencyCode)
+      : 'USD';
   } catch {
     return 'USD';
   }
@@ -249,9 +254,10 @@ function loadCurrency(): CurrencyCode {
 
 function loadDismissedEventAlertIds(): string[] {
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
     const raw = window.localStorage.getItem(SAFARI_STORAGE_KEYS.DISMISSED_EVENT_ALERTS);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
@@ -260,9 +266,10 @@ function loadDismissedEventAlertIds(): string[] {
 
 function loadDismissedOfferAlertIds(): string[] {
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
     const raw = window.localStorage.getItem(DISMISSED_OFFER_ALERTS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
@@ -271,6 +278,7 @@ function loadDismissedOfferAlertIds(): string[] {
 
 function loadTheme(): ThemeMode {
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'light';
     const raw = window.localStorage.getItem(SAFARI_STORAGE_KEYS.THEME);
     return raw === 'dark' ? 'dark' : 'light';
   } catch {
@@ -701,50 +709,75 @@ export default function App() {
       lastAutoCloudSyncAtRef.current = nowMs;
       try {
         const cloudSnap = await fetchOwnerSnapshotFromFirestore();
+        if (!cloudSnap || typeof cloudSnap !== 'object') {
+          return false;
+        }
+        const rawCloudPackages = Array.isArray(cloudSnap.packages) ? cloudSnap.packages : [];
         if (cloudSnap.coOwnerUids) {
           coOwnerUidsRef.current = { ...coOwnerUidsRef.current, ...cloudSnap.coOwnerUids };
         }
         const synced = await syncOwnerSnapshotApi(token, {
-          accounts: cloudSnap.accounts,
-          coOwners: cloudSnap.coOwners,
-          organizers: cloudSnap.organizers,
-          incomingEvents: cloudSnap.incomingEvents,
-          packages: cloudSnap.packages,
-          organizerOffers: cloudSnap.organizerOffers,
-          bookings: cloudSnap.bookings,
-          payments: cloudSnap.payments,
-          tickets: cloudSnap.tickets,
-          inquiries: cloudSnap.inquiries,
-          chatMessages: cloudSnap.chatMessages,
-          reviews: cloudSnap.reviews,
-          partners: cloudSnap.partners,
+          accounts: Array.isArray(cloudSnap.accounts) ? cloudSnap.accounts : [],
+          coOwners: Array.isArray(cloudSnap.coOwners) ? cloudSnap.coOwners : [],
+          organizers: Array.isArray(cloudSnap.organizers) ? cloudSnap.organizers : [],
+          incomingEvents: Array.isArray(cloudSnap.incomingEvents) ? cloudSnap.incomingEvents : [],
+          packages: rawCloudPackages,
+          organizerOffers: Array.isArray(cloudSnap.organizerOffers) ? cloudSnap.organizerOffers : [],
+          bookings: Array.isArray(cloudSnap.bookings) ? cloudSnap.bookings : [],
+          payments: Array.isArray(cloudSnap.payments) ? cloudSnap.payments : [],
+          tickets: Array.isArray(cloudSnap.tickets) ? cloudSnap.tickets : [],
+          inquiries: Array.isArray(cloudSnap.inquiries) ? cloudSnap.inquiries : [],
+          chatMessages: Array.isArray(cloudSnap.chatMessages) ? cloudSnap.chatMessages : [],
+          reviews: Array.isArray(cloudSnap.reviews) ? cloudSnap.reviews : [],
+          partners: Array.isArray(cloudSnap.partners) ? cloudSnap.partners : [],
           pricingConfig: cloudSnap.pricingConfig,
           paymentSettings: cloudSnap.paymentSettings,
           ticketDesign: cloudSnap.ticketDesign,
           savedTicketDesigns: cloudSnap.savedTicketDesigns,
           catalogMeta: cloudSnap.catalogMeta,
         });
+        if (!synced || typeof synced !== 'object') {
+          return false;
+        }
 
-        catalogMetaRef.current = synced.catalogMeta;
-        setAccounts(synced.accounts);
-        setBookings(synced.bookings);
-        setInquiries(synced.inquiries);
-        setChatMessages(synced.chatMessages);
-        setTickets(synced.tickets ?? []);
-        setScannerDevices(synced.scannerDevices ?? []);
-        if (synced.packages) setPackages(synced.packages);
-        if (synced.pricingConfig) setPricingConfig(synced.pricingConfig);
-        if (synced.ticketDesign) setTicketDesign(synced.ticketDesign);
-        if (synced.savedTicketDesigns) setSavedTicketDesigns(synced.savedTicketDesigns);
-        if (synced.incomingEvents) setIncomingEvents(synced.incomingEvents);
-        if (synced.coOwners) setCoOwners(synced.coOwners);
-        if (synced.organizers) setOrganizers(synced.organizers);
-        if (synced.partners) setPartners(synced.partners);
-        if (synced.organizerOffers) setOrganizerOffers(synced.organizerOffers);
-        if (synced.offerAnnouncements) setOfferAnnouncements(synced.offerAnnouncements);
-        if (synced.reviews) setReviews(synced.reviews);
-        if (synced.payments) setPayments(synced.payments);
-        if (synced.paymentSettings) setPaymentSettings(synced.paymentSettings);
+        if (synced.catalogMeta && typeof synced.catalogMeta === 'object') {
+          catalogMetaRef.current = synced.catalogMeta;
+        }
+        if (Array.isArray(synced.accounts)) setAccounts(synced.accounts);
+        if (Array.isArray(synced.bookings)) setBookings(synced.bookings);
+        if (Array.isArray(synced.inquiries)) setInquiries(synced.inquiries);
+        if (Array.isArray(synced.chatMessages)) setChatMessages(synced.chatMessages);
+        if (Array.isArray(synced.tickets)) setTickets(synced.tickets);
+        if (Array.isArray(synced.scannerDevices)) setScannerDevices(synced.scannerDevices);
+        const syncedPackages =
+          Array.isArray(synced.packages) && synced.packages.length > 0
+            ? synced.packages
+            : rawCloudPackages.length > 0
+              ? rawCloudPackages
+              : SAFARI_PACKAGES;
+        setPackages((prev) =>
+          syncedPackages.length > 0 ? syncedPackages : prev.length > 0 ? prev : SAFARI_PACKAGES
+        );
+        if (synced.pricingConfig && typeof synced.pricingConfig === 'object') {
+          setPricingConfig(synced.pricingConfig);
+        }
+        if (synced.ticketDesign && typeof synced.ticketDesign === 'object') {
+          setTicketDesign(synced.ticketDesign);
+        }
+        if (Array.isArray(synced.savedTicketDesigns)) {
+          setSavedTicketDesigns(synced.savedTicketDesigns);
+        }
+        if (Array.isArray(synced.incomingEvents)) setIncomingEvents(synced.incomingEvents);
+        if (Array.isArray(synced.coOwners)) setCoOwners(synced.coOwners);
+        if (Array.isArray(synced.organizers)) setOrganizers(synced.organizers);
+        if (Array.isArray(synced.partners)) setPartners(synced.partners);
+        if (Array.isArray(synced.organizerOffers)) setOrganizerOffers(synced.organizerOffers);
+        if (Array.isArray(synced.offerAnnouncements)) setOfferAnnouncements(synced.offerAnnouncements);
+        if (Array.isArray(synced.reviews)) setReviews(synced.reviews);
+        if (Array.isArray(synced.payments)) setPayments(synced.payments);
+        if (synced.paymentSettings && typeof synced.paymentSettings === 'object') {
+          setPaymentSettings(synced.paymentSettings);
+        }
 
         const nextCoOwners = synced.coOwners ?? [];
         if (fbUser?.email && isOwnerEmail(fbUser.email) && !isFirestoreWriteCooldownActive()) {
@@ -817,8 +850,8 @@ export default function App() {
           (e) => toFirestoreDocId(e.id)
         );
         const diffPackages = diffByKey(
-          synced.packages,
-          cloudSnap.packages,
+          syncedPackages,
+          rawCloudPackages,
           (p) => toFirestoreDocId(p.id)
         );
         const diffOffers = diffByKey(
@@ -863,11 +896,11 @@ export default function App() {
         );
 
         const nextMetaPayload: CatalogMetaPayload = {
-          deletedEventIds: synced.catalogMeta.deletedEventIds ?? [],
-          deletedPackageIds: synced.catalogMeta.deletedPackageIds ?? [],
-          deletedOfferIds: synced.catalogMeta.deletedOfferIds ?? [],
-          deletedOrganizerIds: synced.catalogMeta.deletedOrganizerIds ?? [],
-          deletedClientIds: synced.catalogMeta.deletedClientIds ?? [],
+          deletedEventIds: synced.catalogMeta?.deletedEventIds ?? [],
+          deletedPackageIds: synced.catalogMeta?.deletedPackageIds ?? [],
+          deletedOfferIds: synced.catalogMeta?.deletedOfferIds ?? [],
+          deletedOrganizerIds: synced.catalogMeta?.deletedOrganizerIds ?? [],
+          deletedClientIds: synced.catalogMeta?.deletedClientIds ?? [],
           coOwnerEmails: nextCoOwners.map((c) => c.email.toLowerCase()),
           updatedAtIso: cloudSnap.catalogMeta?.updatedAtIso ?? new Date().toISOString(),
         };
@@ -944,39 +977,43 @@ export default function App() {
   const hydrateFromServer = useCallback(
     async (token: string | null) => {
       const [data, publicCloud] = await Promise.all([
-        bootstrapApp(token),
+        bootstrapApp(token).catch(() => null),
         fetchPublicCatalogFromFirestore().catch(() => null),
       ]);
+
+      if (!data && !publicCloud) {
+        return;
+      }
 
       const mergedMeta: CatalogMetaResponse = {
         deletedEventIds: Array.from(
           new Set([
-            ...(data.catalogMeta?.deletedEventIds ?? []),
-            ...(publicCloud?.catalogMeta?.deletedEventIds ?? []),
+            ...(Array.isArray(data?.catalogMeta?.deletedEventIds) ? data.catalogMeta.deletedEventIds : []),
+            ...(Array.isArray(publicCloud?.catalogMeta?.deletedEventIds) ? publicCloud.catalogMeta.deletedEventIds : []),
           ])
         ),
         deletedPackageIds: Array.from(
           new Set([
-            ...(data.catalogMeta?.deletedPackageIds ?? []),
-            ...(publicCloud?.catalogMeta?.deletedPackageIds ?? []),
+            ...(Array.isArray(data?.catalogMeta?.deletedPackageIds) ? data.catalogMeta.deletedPackageIds : []),
+            ...(Array.isArray(publicCloud?.catalogMeta?.deletedPackageIds) ? publicCloud.catalogMeta.deletedPackageIds : []),
           ])
         ),
         deletedOfferIds: Array.from(
           new Set([
-            ...(data.catalogMeta?.deletedOfferIds ?? []),
-            ...(publicCloud?.catalogMeta?.deletedOfferIds ?? []),
+            ...(Array.isArray(data?.catalogMeta?.deletedOfferIds) ? data.catalogMeta.deletedOfferIds : []),
+            ...(Array.isArray(publicCloud?.catalogMeta?.deletedOfferIds) ? publicCloud.catalogMeta.deletedOfferIds : []),
           ])
         ),
         deletedOrganizerIds: Array.from(
           new Set([
-            ...(data.catalogMeta?.deletedOrganizerIds ?? []),
-            ...(publicCloud?.catalogMeta?.deletedOrganizerIds ?? []),
+            ...(Array.isArray(data?.catalogMeta?.deletedOrganizerIds) ? data.catalogMeta.deletedOrganizerIds : []),
+            ...(Array.isArray(publicCloud?.catalogMeta?.deletedOrganizerIds) ? publicCloud.catalogMeta.deletedOrganizerIds : []),
           ])
         ),
         deletedClientIds: Array.from(
           new Set([
-            ...(data.catalogMeta?.deletedClientIds ?? []),
-            ...(publicCloud?.catalogMeta?.deletedClientIds ?? []),
+            ...(Array.isArray(data?.catalogMeta?.deletedClientIds) ? data.catalogMeta.deletedClientIds : []),
+            ...(Array.isArray(publicCloud?.catalogMeta?.deletedClientIds) ? publicCloud.catalogMeta.deletedClientIds : []),
           ])
         ),
       };
@@ -984,27 +1021,41 @@ export default function App() {
 
       const deletedPkgSet = new Set(mergedMeta.deletedPackageIds);
       const pkgMap = new Map<string, SafariPackage>();
-      for (const pkg of data.packages) {
-        if (!deletedPkgSet.has(pkg.id)) pkgMap.set(pkg.id, pkg);
+      const serverPackages = Array.isArray(data?.packages) ? data.packages : [];
+      const cloudPackages = Array.isArray(publicCloud?.packages) ? publicCloud.packages : [];
+      for (const pkg of serverPackages) {
+        if (pkg && pkg.id && !deletedPkgSet.has(pkg.id)) pkgMap.set(pkg.id, pkg);
       }
-      if (publicCloud?.packages) {
-        for (const pkg of publicCloud.packages) {
-          if (!deletedPkgSet.has(pkg.id)) pkgMap.set(pkg.id, pkg);
-        }
+      for (const pkg of cloudPackages) {
+        if (pkg && pkg.id && !deletedPkgSet.has(pkg.id)) pkgMap.set(pkg.id, pkg);
       }
       const hydratedPackages = Array.from(pkgMap.values());
-      setPackages(hydratedPackages);
+      const resolvedPackages =
+        hydratedPackages.length > 0 ? hydratedPackages : SAFARI_PACKAGES;
+      setPackages((prev) =>
+        hydratedPackages.length > 0
+          ? hydratedPackages
+          : prev.length > 0
+            ? prev
+            : SAFARI_PACKAGES
+      );
 
-      setPricingConfig(publicCloud?.pricingConfig ?? data.pricingConfig);
-      setTicketDesign(publicCloud?.ticketDesign ?? data.ticketDesign ?? DEFAULT_TICKET_DESIGN);
+      const nextPricing = publicCloud?.pricingConfig ?? data?.pricingConfig;
+      if (nextPricing && typeof nextPricing === 'object') {
+        setPricingConfig(nextPricing);
+      }
+      const nextTicketDesign = publicCloud?.ticketDesign ?? data?.ticketDesign;
+      if (nextTicketDesign && typeof nextTicketDesign === 'object') {
+        setTicketDesign(nextTicketDesign);
+      }
 
       const deletedEventSet = new Set([
         ...mergedMeta.deletedEventIds,
         ...STARTER_UNAUTHORED_EVENT_IDS,
       ]);
       const mergedEvents = mergeIncomingEventsLists(
-        data.incomingEvents ?? [],
-        publicCloud?.incomingEvents ?? [],
+        Array.isArray(data?.incomingEvents) ? data.incomingEvents : [],
+        Array.isArray(publicCloud?.incomingEvents) ? publicCloud.incomingEvents : [],
         deletedEventSet,
         kickedOrganizerIdsRef.current
       );
@@ -1014,13 +1065,13 @@ export default function App() {
         ...mergedMeta.deletedOfferIds,
         ...STARTER_UNAUTHORED_OFFER_IDS,
       ]);
-      const srvAnnouncements = (data.offerAnnouncements ?? []).filter(
-        (a) => !deletedOfferSet.has(a.id)
-      );
+      const srvAnnouncements = (
+        Array.isArray(data?.offerAnnouncements) ? data.offerAnnouncements : []
+      ).filter((a) => !deletedOfferSet.has(a.id));
       const annMap = new Map<string, OfferAnnouncement>(
         srvAnnouncements.map((a) => [a.id, a])
       );
-      if (publicCloud?.organizerOffers?.length) {
+      if (Array.isArray(publicCloud?.organizerOffers) && publicCloud.organizerOffers.length > 0) {
         for (const off of publicCloud.organizerOffers) {
           const isAuthorized =
             off.active !== false &&
@@ -1048,7 +1099,7 @@ export default function App() {
           }
         }
       }
-      for (const pkg of hydratedPackages) {
+      for (const pkg of resolvedPackages) {
         if (
           !STARTER_PACKAGE_IDS.includes(pkg.id) &&
           !deletedPkgSet.has(pkg.id) &&
@@ -1092,51 +1143,57 @@ export default function App() {
       }
 
       const revMap = new Map<string, TripReview>();
-      for (const rev of data.reviews ?? []) revMap.set(rev.id, rev);
-      for (const rev of publicCloud?.reviews ?? []) {
+      for (const rev of Array.isArray(data?.reviews) ? data.reviews : []) revMap.set(rev.id, rev);
+      for (const rev of Array.isArray(publicCloud?.reviews) ? publicCloud.reviews : []) {
         if (!revMap.has(rev.id)) revMap.set(rev.id, rev);
       }
       setReviews(Array.from(revMap.values()));
 
-      if (publicCloud?.paymentSettings || data.paymentSettings) {
-        setPaymentSettings(publicCloud?.paymentSettings ?? data.paymentSettings!);
+      const nextPaySettings = publicCloud?.paymentSettings ?? data?.paymentSettings;
+      if (nextPaySettings && typeof nextPaySettings === 'object') {
+        setPaymentSettings(nextPaySettings);
       }
-      if (publicCloud?.contactDesk || data.contactDesk) {
-        setContactDesk(publicCloud?.contactDesk ?? data.contactDesk ?? DEFAULT_CONTACT_DESK);
+      const nextContactDesk = publicCloud?.contactDesk ?? data?.contactDesk;
+      if (nextContactDesk && typeof nextContactDesk === 'object') {
+        setContactDesk(nextContactDesk);
       }
-      setOwnerClaimRequired(Boolean(data.ownerClaimRequired));
+      if (data) {
+        setOwnerClaimRequired(Boolean(data.ownerClaimRequired));
+      }
 
       const fbUser = getFirebaseCurrentUser();
       setCloudConnected(Boolean(fbUser?.emailVerified));
 
-      if (data.authenticated && data.traveler) {
+      if (data && data.authenticated && data.traveler) {
         const effectiveToken = token || COOKIE_SESSION_SENTINEL;
         if (!token) {
           setAuthToken(effectiveToken);
         }
         setUserRole(data.role ?? null);
         setOrganizerProfile(data.organizer ?? null);
-        setOrganizers(data.organizers ?? []);
-        setInvitedClients(data.invitedClients ?? []);
+        setOrganizers(Array.isArray(data.organizers) ? data.organizers : []);
+        setInvitedClients(Array.isArray(data.invitedClients) ? data.invitedClients : []);
         setTraveler(data.traveler);
-        setAccounts(data.accounts ?? []);
-        setBookings(data.bookings ?? []);
-        const nextInquiries = data.inquiries ?? [];
-        const nextChats = data.chatMessages ?? [];
+        setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        setBookings(Array.isArray(data.bookings) ? data.bookings : []);
+        const nextInquiries = Array.isArray(data.inquiries) ? data.inquiries : [];
+        const nextChats = Array.isArray(data.chatMessages) ? data.chatMessages : [];
         setInquiries(nextInquiries);
         setChatMessages(nextChats);
-        setTickets(data.tickets ?? []);
-        setScannerDevices(data.scannerDevices ?? []);
+        setTickets(Array.isArray(data.tickets) ? data.tickets : []);
+        setScannerDevices(Array.isArray(data.scannerDevices) ? data.scannerDevices : []);
         setSavedTicketDesigns(
-          publicCloud?.savedTicketDesigns?.length
+          Array.isArray(publicCloud?.savedTicketDesigns) && publicCloud.savedTicketDesigns.length > 0
             ? publicCloud.savedTicketDesigns
-            : data.savedTicketDesigns ?? []
+            : Array.isArray(data.savedTicketDesigns)
+              ? data.savedTicketDesigns
+              : []
         );
-        setCoOwners(data.coOwners ?? []);
-        setPartners(data.partners ?? []);
-        if (publicCloud?.organizerOffers?.length) {
+        setCoOwners(Array.isArray(data.coOwners) ? data.coOwners : []);
+        setPartners(Array.isArray(data.partners) ? data.partners : []);
+        if (Array.isArray(publicCloud?.organizerOffers) && publicCloud.organizerOffers.length > 0) {
           const offMap = new Map<string, OrganizerTripOffer>();
-          for (const o of data.organizerOffers ?? []) {
+          for (const o of Array.isArray(data.organizerOffers) ? data.organizerOffers : []) {
             if (!deletedOfferSet.has(o.id)) offMap.set(o.id, o);
           }
           for (const o of publicCloud.organizerOffers) {
@@ -1152,10 +1209,12 @@ export default function App() {
           setOrganizerOffers(Array.from(offMap.values()));
         } else {
           setOrganizerOffers(
-            (data.organizerOffers ?? []).filter((o) => !deletedOfferSet.has(o.id))
+            (Array.isArray(data.organizerOffers) ? data.organizerOffers : []).filter(
+              (o) => !deletedOfferSet.has(o.id)
+            )
           );
         }
-        setPayments(data.payments ?? []);
+        setPayments(Array.isArray(data.payments) ? data.payments : []);
         seenAlertIdsRef.current = new Set([
           ...nextInquiries.map((i) => i.id),
           ...nextChats.map((c) => c.id),
@@ -1164,7 +1223,7 @@ export default function App() {
         if (data.role === 'owner' && fbUser?.emailVerified) {
           void syncOwnerWithFirestoreCloud(effectiveToken).catch(() => {});
         }
-      } else if (!token || !data.authenticated) {
+      } else if (data && (!token || !data.authenticated)) {
         setUserRole(null);
         setOrganizerProfile(null);
         setOrganizers([]);
@@ -1227,8 +1286,13 @@ export default function App() {
       setPassModalError('');
       fetchPublicTicketPassApi(passToken)
         .then((res) => {
+          if (!res || typeof res !== 'object' || !res.pass) {
+            setPassModalError('Ticket pass not found.');
+            setPassModalData(null);
+            return;
+          }
           setPassModalData(res.pass);
-          if (res.design) {
+          if (res.design && typeof res.design === 'object') {
             setPassModalDesign(res.design);
           }
         })
@@ -1250,6 +1314,7 @@ export default function App() {
         setActiveInviteCode(cleanCode);
         lookupInviteCodeApi(cleanCode)
           .then((res) => {
+            if (!res || typeof res !== 'object' || !res.organizer) return;
             setInviteLookup(res);
             setActiveInviteCode(res.organizer.inviteCode);
             setConfirmationToast(
@@ -1272,83 +1337,84 @@ export default function App() {
       try {
         if (authToken && isOwner) {
           const ownerData = await fetchOwnerDataApi(authToken);
-          setAccounts(ownerData.accounts);
-          setBookings(ownerData.bookings);
-          setInquiries(ownerData.inquiries);
-          setChatMessages(ownerData.chatMessages);
-          setTickets(ownerData.tickets ?? []);
-          setScannerDevices(ownerData.scannerDevices ?? []);
-          if (ownerData.ticketDesign) {
+          if (!ownerData || typeof ownerData !== 'object') return;
+          if (Array.isArray(ownerData.accounts)) setAccounts(ownerData.accounts);
+          if (Array.isArray(ownerData.bookings)) setBookings(ownerData.bookings);
+          if (Array.isArray(ownerData.inquiries)) setInquiries(ownerData.inquiries);
+          if (Array.isArray(ownerData.chatMessages)) setChatMessages(ownerData.chatMessages);
+          if (Array.isArray(ownerData.tickets)) setTickets(ownerData.tickets);
+          if (Array.isArray(ownerData.scannerDevices)) setScannerDevices(ownerData.scannerDevices);
+          if (ownerData.ticketDesign && typeof ownerData.ticketDesign === 'object') {
             setTicketDesign((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.ticketDesign)
                 ? prev
                 : ownerData.ticketDesign!
             );
           }
-          if (ownerData.savedTicketDesigns) {
+          if (Array.isArray(ownerData.savedTicketDesigns)) {
             setSavedTicketDesigns((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.savedTicketDesigns)
                 ? prev
                 : ownerData.savedTicketDesigns!
             );
           }
-          if (ownerData.incomingEvents) {
+          if (Array.isArray(ownerData.incomingEvents)) {
             setIncomingEvents((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.incomingEvents)
                 ? prev
                 : ownerData.incomingEvents!
             );
           }
-          if (ownerData.coOwners) {
+          if (Array.isArray(ownerData.coOwners)) {
             setCoOwners((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.coOwners)
                 ? prev
                 : ownerData.coOwners!
             );
           }
-          if (ownerData.partners) {
+          if (Array.isArray(ownerData.partners)) {
             setPartners((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.partners)
                 ? prev
                 : ownerData.partners!
             );
           }
-          if (ownerData.organizerOffers) {
+          if (Array.isArray(ownerData.organizerOffers)) {
             setOrganizerOffers((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.organizerOffers)
                 ? prev
                 : ownerData.organizerOffers!
             );
           }
-          if (ownerData.organizers) {
+          if (Array.isArray(ownerData.organizers)) {
             setOrganizers((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.organizers)
                 ? prev
                 : ownerData.organizers!
             );
           }
-          if (ownerData.offerAnnouncements) {
+          if (Array.isArray(ownerData.offerAnnouncements)) {
             setOfferAnnouncements((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.offerAnnouncements)
                 ? prev
                 : ownerData.offerAnnouncements!
             );
           }
-          if (ownerData.reviews) {
+          if (Array.isArray(ownerData.reviews)) {
             setReviews((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.reviews)
                 ? prev
                 : ownerData.reviews!
             );
           }
-          if (ownerData.payments) {
+          if (Array.isArray(ownerData.payments)) {
             setPayments((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.payments)
                 ? prev
                 : ownerData.payments!
             );
           }
-          if (ownerData.paymentSettings) {
+          if (ownerData.paymentSettings && typeof ownerData.paymentSettings === 'object') {
             setPaymentSettings((prev) =>
               JSON.stringify(prev) === JSON.stringify(ownerData.paymentSettings)
                 ? prev
@@ -1356,7 +1422,9 @@ export default function App() {
             );
           }
 
-          const freshBooking = ownerData.inquiries.find(
+          const pollInquiries = Array.isArray(ownerData.inquiries) ? ownerData.inquiries : [];
+          const pollChats = Array.isArray(ownerData.chatMessages) ? ownerData.chatMessages : [];
+          const freshBooking = pollInquiries.find(
             (inq) => !inq.read && !seenAlertIdsRef.current.has(inq.id)
           );
           if (
@@ -1375,48 +1443,58 @@ export default function App() {
           }
 
           seenAlertIdsRef.current = new Set([
-            ...ownerData.inquiries.map((i) => i.id),
-            ...ownerData.chatMessages.map((c) => c.id),
+            ...pollInquiries.map((i) => i.id),
+            ...pollChats.map((c) => c.id),
           ]);
         } else if (authToken && isOrganizer) {
           try {
             const orgData = await fetchOrganizerDataApi(authToken);
-            setOrganizerProfile(orgData.organizer);
-            setInvitedClients(orgData.invitedClients ?? []);
-            setChatMessages(orgData.chatMessages ?? []);
-            const data = await bootstrapApp(authToken);
+            if (!orgData || typeof orgData !== 'object') return;
+            if (orgData.organizer) setOrganizerProfile(orgData.organizer);
+            if (Array.isArray(orgData.invitedClients)) setInvitedClients(orgData.invitedClients);
+            if (Array.isArray(orgData.chatMessages)) setChatMessages(orgData.chatMessages);
+            if (Array.isArray(orgData.bookings)) setBookings(orgData.bookings);
+            if (Array.isArray(orgData.tickets)) setTickets(orgData.tickets);
+
+            const data = await bootstrapApp(authToken).catch(() => null);
+            if (!data || typeof data !== 'object') return;
+
+            const nextPkgs =
+              Array.isArray(data.packages) && data.packages.length > 0
+                ? data.packages
+                : SAFARI_PACKAGES;
             setPackages((prev) =>
-              JSON.stringify(prev) === JSON.stringify(data.packages) ? prev : data.packages
+              JSON.stringify(prev) === JSON.stringify(nextPkgs) ? prev : nextPkgs
             );
-            setPricingConfig((prev) =>
-              JSON.stringify(prev) === JSON.stringify(data.pricingConfig) ? prev : data.pricingConfig
-            );
-            if (data.incomingEvents) {
+            if (data.pricingConfig && typeof data.pricingConfig === 'object') {
+              setPricingConfig((prev) =>
+                JSON.stringify(prev) === JSON.stringify(data.pricingConfig) ? prev : data.pricingConfig
+              );
+            }
+            if (Array.isArray(data.incomingEvents)) {
               setIncomingEvents((prev) =>
                 JSON.stringify(prev) === JSON.stringify(data.incomingEvents)
                   ? prev
                   : data.incomingEvents!
               );
             }
-            if (data.organizerOffers) {
+            if (Array.isArray(data.organizerOffers)) {
               setOrganizerOffers((prev) =>
                 JSON.stringify(prev) === JSON.stringify(data.organizerOffers)
                   ? prev
                   : data.organizerOffers!
               );
             }
-            if (data.offerAnnouncements) {
+            if (Array.isArray(data.offerAnnouncements)) {
               setOfferAnnouncements((prev) =>
                 JSON.stringify(prev) === JSON.stringify(data.offerAnnouncements)
                   ? prev
                   : data.offerAnnouncements!
               );
             }
-            if (orgData.reviews || data.reviews) {
+            if (Array.isArray(orgData.reviews) || Array.isArray(data.reviews)) {
               setReviews(orgData.reviews ?? data.reviews ?? []);
             }
-            setBookings(orgData.bookings);
-            setTickets(orgData.tickets);
           } catch (err) {
             const errCode = (err as Error & { code?: string })?.code;
             if (errCode === 'ORGANIZER_KICKED' || errCode === 'ORGANIZER_REMOVED') {
@@ -1437,40 +1515,47 @@ export default function App() {
             }
           }
         } else {
-          const data = await bootstrapApp(authToken);
+          const data = await bootstrapApp(authToken).catch(() => null);
+          if (!data || typeof data !== 'object') return;
+          const nextPkgs =
+            Array.isArray(data.packages) && data.packages.length > 0
+              ? data.packages
+              : SAFARI_PACKAGES;
           setPackages((prev) =>
-            JSON.stringify(prev) === JSON.stringify(data.packages) ? prev : data.packages
+            JSON.stringify(prev) === JSON.stringify(nextPkgs) ? prev : nextPkgs
           );
-          setPricingConfig((prev) =>
-            JSON.stringify(prev) === JSON.stringify(data.pricingConfig) ? prev : data.pricingConfig
-          );
-          if (data.ticketDesign) {
+          if (data.pricingConfig && typeof data.pricingConfig === 'object') {
+            setPricingConfig((prev) =>
+              JSON.stringify(prev) === JSON.stringify(data.pricingConfig) ? prev : data.pricingConfig
+            );
+          }
+          if (data.ticketDesign && typeof data.ticketDesign === 'object') {
             setTicketDesign((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.ticketDesign)
                 ? prev
                 : data.ticketDesign!
             );
           }
-          if (data.incomingEvents) {
+          if (Array.isArray(data.incomingEvents)) {
             setIncomingEvents((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.incomingEvents)
                 ? prev
                 : data.incomingEvents!
             );
           }
-          if (data.offerAnnouncements) {
+          if (Array.isArray(data.offerAnnouncements)) {
             setOfferAnnouncements((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.offerAnnouncements)
                 ? prev
                 : data.offerAnnouncements!
             );
           }
-          if (data.reviews) {
+          if (Array.isArray(data.reviews)) {
             setReviews((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.reviews) ? prev : data.reviews!
             );
           }
-          if (data.paymentSettings) {
+          if (data.paymentSettings && typeof data.paymentSettings === 'object') {
             setPaymentSettings((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.paymentSettings)
                 ? prev
@@ -1478,13 +1563,13 @@ export default function App() {
             );
           }
           if (data.authenticated) {
-            setBookings(data.bookings ?? []);
-            setChatMessages(data.chatMessages ?? []);
-            setTickets(data.tickets ?? []);
-            if (data.payments) {
+            if (Array.isArray(data.bookings)) setBookings(data.bookings);
+            if (Array.isArray(data.chatMessages)) setChatMessages(data.chatMessages);
+            if (Array.isArray(data.tickets)) setTickets(data.tickets);
+            if (Array.isArray(data.payments)) {
               setPayments(data.payments);
             }
-            if (data.organizerOffers) {
+            if (Array.isArray(data.organizerOffers)) {
               setOrganizerOffers((prev) =>
                 JSON.stringify(prev) === JSON.stringify(data.organizerOffers)
                   ? prev
@@ -1892,7 +1977,9 @@ export default function App() {
       setModalMode(null);
       if (activeInviteCode) {
         lookupInviteCodeApi(activeInviteCode)
-          .then((res) => setInviteLookup(res))
+          .then((res) => {
+            if (res && typeof res === 'object') setInviteLookup(res);
+          })
           .catch(() => {});
       }
 
@@ -2739,16 +2826,20 @@ export default function App() {
         return false;
       };
 
+      const safeApiPackages = Array.isArray(apiRes?.packages) ? apiRes.packages : [];
+      const safeCloudPackages = Array.isArray(cloudRes?.packages) ? cloudRes.packages : [];
       const pkgMap = new Map<string, SafariPackage>();
-      for (const pkg of [...(apiRes?.packages ?? []), ...(cloudRes?.packages ?? [])]) {
+      for (const pkg of [...safeApiPackages, ...safeCloudPackages]) {
         if (deletedPkgSet.has(pkg.id) || !isPostedCreator(pkg)) {
           continue;
         }
         if (!pkgMap.has(pkg.id)) pkgMap.set(pkg.id, pkg);
       }
 
+      const safeApiOffers = Array.isArray(apiRes?.offers) ? apiRes.offers : [];
+      const safeCloudOffers = Array.isArray(cloudRes?.offers) ? cloudRes.offers : [];
       const offerMap = new Map<string, OrganizerTripOffer>();
-      for (const offer of [...(apiRes?.offers ?? []), ...(cloudRes?.offers ?? [])]) {
+      for (const offer of [...safeApiOffers, ...safeCloudOffers]) {
         const isAuthorized =
           offer.createdByRole === 'owner'
             ? offer.approvalStatus !== 'rejected'
@@ -2764,8 +2855,10 @@ export default function App() {
         if (!offerMap.has(offer.id)) offerMap.set(offer.id, offer);
       }
 
+      const safeApiEvents = Array.isArray(apiRes?.events) ? apiRes.events : [];
+      const safeCloudEvents = Array.isArray(cloudRes?.events) ? cloudRes.events : [];
       const eventMap = new Map<string, IncomingEvent>();
-      for (const ev of [...(apiRes?.events ?? []), ...(cloudRes?.events ?? [])]) {
+      for (const ev of [...safeApiEvents, ...safeCloudEvents]) {
         const isAuthorized =
           ev.createdByRole === 'owner'
             ? ev.approvalStatus !== 'rejected'
@@ -3151,10 +3244,13 @@ export default function App() {
     const clean = code.trim().toUpperCase();
     if (!clean) return;
     const res = await lookupInviteCodeApi(clean);
+    if (!res || typeof res !== 'object' || !res.organizer) {
+      throw new Error('Invitation code not found.');
+    }
     setInviteLookup(res);
     setActiveInviteCode(res.organizer.inviteCode);
     setConfirmationToast(
-      `Unlocked ${res.organizer.businessName}'s trip spots (${res.offers.length} trips, ${res.incomingEvents.length} events).`
+      `Unlocked ${res.organizer.businessName}'s trip spots (${Array.isArray(res.offers) ? res.offers.length : 0} trips, ${Array.isArray(res.incomingEvents) ? res.incomingEvents.length : 0} events).`
     );
   };
 
@@ -4732,14 +4828,18 @@ export default function App() {
           if (isOwner && authToken) {
             fetchOwnerDataApi(authToken)
               .then((ownerData) => {
-                setTickets(ownerData.tickets ?? []);
-                setScannerDevices(ownerData.scannerDevices ?? []);
+                if (!ownerData || typeof ownerData !== 'object') return;
+                if (Array.isArray(ownerData.tickets)) setTickets(ownerData.tickets);
+                if (Array.isArray(ownerData.scannerDevices)) {
+                  setScannerDevices(ownerData.scannerDevices);
+                }
               })
               .catch(() => {});
           } else if (isOrganizer && authToken) {
             fetchOrganizerDataApi(authToken)
               .then((orgData) => {
-                setTickets(orgData.tickets ?? []);
+                if (!orgData || typeof orgData !== 'object') return;
+                if (Array.isArray(orgData.tickets)) setTickets(orgData.tickets);
               })
               .catch(() => {});
           }

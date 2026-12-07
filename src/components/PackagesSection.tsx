@@ -5,6 +5,7 @@ import {
   BEACH_CATEGORIES,
   CURRENCY_CONFIG,
   CURRENCY_LIST,
+  SAFARI_PACKAGES,
   STARTER_PACKAGE_IDS,
   STARTER_UNAUTHORED_EVENT_IDS,
   STARTER_UNAUTHORED_OFFER_IDS,
@@ -238,17 +239,20 @@ export function PackagesSection({
         if (searchRequestIdRef.current !== requestId) return;
 
         const mergedMap = new Map<string, SafariPackage>();
-        for (const pkg of res.packages) {
+        const searchedPkgs = Array.isArray(res?.packages) ? res.packages : [];
+        const searchedOffers = Array.isArray(res?.offers) ? res.offers : [];
+        const searchedEvents = Array.isArray(res?.events) ? res.events : [];
+        for (const pkg of searchedPkgs) {
           if (!STARTER_PACKAGE_IDS.includes(pkg.id) && isPostedCreatorItem(pkg)) {
             mergedMap.set(pkg.id, pkg);
           }
         }
-        for (const offer of res.offers) {
+        for (const offer of searchedOffers) {
           if (!STARTER_UNAUTHORED_OFFER_IDS.includes(offer.id) && isPostedCreatorItem(offer)) {
             if (!mergedMap.has(offer.id)) mergedMap.set(offer.id, offerToPackage(offer));
           }
         }
-        for (const ev of res.events) {
+        for (const ev of searchedEvents) {
           if (!STARTER_UNAUTHORED_EVENT_IDS.includes(ev.id) && isPostedCreatorItem(ev)) {
             if (!mergedMap.has(ev.id)) mergedMap.set(ev.id, eventToPackage(ev));
           }
@@ -280,10 +284,12 @@ export function PackagesSection({
     return () => window.clearTimeout(timer);
   }, [trimmedQuery, targetType, runSearch]);
 
-  const modePackages = packages.filter((p) =>
+  const safePackages =
+    Array.isArray(packages) && packages.length > 0 ? packages : SAFARI_PACKAGES;
+  const modePackages = safePackages.filter((p) =>
     packageMode === 'adventures' ? p.packageType === 'adventure' : p.packageType === 'trip'
   );
-  const nativePackageIds = new Set(packages.map((p) => p.id));
+  const nativePackageIds = new Set(safePackages.map((p) => p.id));
 
   // Build all real posted items for the current tab (beach trips include packages, offers, announcements, and incoming trips)
   const postedModeItems: SafariPackage[] = (() => {

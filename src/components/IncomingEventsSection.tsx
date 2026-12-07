@@ -130,8 +130,9 @@ export function IncomingEventsSection({
 
         // Preserve local liked state from hydrated events when matching by id
         const localById = new Map(events.map((ev) => [ev.id, ev]));
+        const rawEvents = Array.isArray(res?.events) ? res.events : [];
         setSearchedEvents(
-          res.events
+          rawEvents
             .filter(
               (ev) =>
                 (ev.createdByRole === 'owner' ||
