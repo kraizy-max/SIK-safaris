@@ -10,7 +10,7 @@ import {
   UgandaBeachDirectoryItem,
   convertFromUsd,
   formatMoney,
-} from '../data/safariData';
+} from '../safariData';
 import { UgandaBeachSelector, findDirectoryUgandaBeach } from './UgandaBeachSelector';
 import {
   CurrencyCode,

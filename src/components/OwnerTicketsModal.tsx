@@ -34,7 +34,7 @@ import {
   TICKET_TIERS,
   formatTicketMoney,
   formatWhatsAppHref,
-} from '../data/safariData';
+} from '../safariData';
 import type { PublicTicketPass } from '../services/api';
 import type {
   CurrencyCode,

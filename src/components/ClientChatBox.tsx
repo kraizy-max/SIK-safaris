@@ -5,7 +5,7 @@ import {
   OFFICE_WHATSAPP_NUMBERS,
   formatWhatsAppHref,
   isOwnerEmail,
-} from '../data/safariData';
+} from '../safariData';
 import {
   ContactInquiry,
   DirectChatMessage,

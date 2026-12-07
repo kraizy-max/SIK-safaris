@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { OWNER_EMAIL, OWNER_EMAILS, formatMoney, formatWhatsAppHref } from '../data/safariData';
+import { OWNER_EMAIL, OWNER_EMAILS, formatMoney, formatWhatsAppHref } from '../safariData';
 import type {
   BusinessPartner,
   CoOwnerProfile,

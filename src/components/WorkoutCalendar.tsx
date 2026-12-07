@@ -7,7 +7,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { CURRENCY_CONFIG, CURRENCY_LIST, GALLERY_PRESETS } from '../data/safariData';
+import { CURRENCY_CONFIG, CURRENCY_LIST, GALLERY_PRESETS } from '../safariData';
 import { CurrencyCode, IncomingEvent, PackageType } from '../types/safari';
 import { UgandaBeachSelector } from './UgandaBeachSelector';
 

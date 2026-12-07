@@ -46,7 +46,7 @@ import {
   formatWhatsAppHref,
   getOrganizerInitials,
   sanitizeOrganizerInitialsInput,
-} from '../data/safariData';
+} from '../safariData';
 import type { PublicTicketPass } from '../services/api';
 import { UgandaBeachSelector, findDirectoryUgandaBeach } from './UgandaBeachSelector';
 import {

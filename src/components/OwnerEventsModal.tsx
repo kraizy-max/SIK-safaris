@@ -25,7 +25,7 @@ import {
   convertFromUsd,
   formatMoney,
   formatWhatsAppHref,
-} from '../data/safariData';
+} from '../safariData';
 import { CurrencyCode, IncomingEvent, PackageType } from '../types/safari';
 import { UgandaBeachSelector, findDirectoryUgandaBeach } from './UgandaBeachSelector';
 

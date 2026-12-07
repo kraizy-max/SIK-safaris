@@ -51,7 +51,7 @@ import {
   formatMoney,
   formatWhatsAppHref,
   isOwnerEmail,
-} from '../data/safariData';
+} from '../safariData';
 import { checkPolicyStatusApi } from '../services/api';
 import {
   CoOwnerProfile,

@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { CURRENCY_LIST, formatMoney } from '../data/safariData';
+import { CURRENCY_LIST, formatMoney } from '../safariData';
 import {
   PaymentCheckoutResult,
   checkoutPaymentApi,

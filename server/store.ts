@@ -13,7 +13,7 @@ import {
   createStarterBookings,
   createStarterIncomingEvents,
   createStarterOrganizerOffers,
-} from '../src/data/safariData.ts';
+} from '../src/safariData.ts';
 import type {
   BusinessPartner,
   ContactDeskConfig,

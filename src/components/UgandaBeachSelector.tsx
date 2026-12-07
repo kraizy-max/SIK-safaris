@@ -1,6 +1,6 @@
 import { CheckCircle2, MapPin, PencilLine, Search, X } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { UGANDA_BEACH_DIRECTORY, UgandaBeachDirectoryItem } from '../data/safariData';
+import { UGANDA_BEACH_DIRECTORY, UgandaBeachDirectoryItem } from '../safariData';
 
 export function findDirectoryUgandaBeach(title: string): UgandaBeachDirectoryItem | undefined {
   const normalized = title.trim().toLowerCase();

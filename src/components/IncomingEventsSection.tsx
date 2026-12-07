@@ -20,7 +20,7 @@ import {
   STARTER_UNAUTHORED_EVENT_IDS,
   formatMoney,
   formatTicketMoney,
-} from '../data/safariData';
+} from '../safariData';
 import type { TripSearchResponse } from '../services/api';
 import { CurrencyCode, IncomingEvent, TravelerProfile, TripBooking } from '../types/safari';
 

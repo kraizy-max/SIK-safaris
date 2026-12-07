@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { formatMoney, formatTicketMoney, formatWhatsAppHref } from '../data/safariData';
+import { formatMoney, formatTicketMoney, formatWhatsAppHref } from '../safariData';
 import type {
   InviteEventWithSpots,
   InviteLookupResponse,

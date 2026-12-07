@@ -13,7 +13,7 @@ import {
   CURRENCY_CONFIG,
   CURRENCY_LIST,
   GALLERY_PRESETS,
-} from '../data/safariData';
+} from '../safariData';
 import {
   BusinessPartner,
   CurrencyCode,

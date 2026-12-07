@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { formatMoney } from '../data/safariData';
+import { formatMoney } from '../safariData';
 import {
   CurrencyCode,
   OwnerPaymentSettings,

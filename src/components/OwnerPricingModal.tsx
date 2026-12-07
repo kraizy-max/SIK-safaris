@@ -7,7 +7,7 @@ import {
   SAFARI_PACKAGES,
   convertFromUsd,
   formatMoney,
-} from '../data/safariData';
+} from '../safariData';
 import {
   CampTier,
   CurrencyCode,

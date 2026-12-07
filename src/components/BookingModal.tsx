@@ -5,7 +5,7 @@ import {
   CURRENCY_LIST,
   createBookingReference,
   formatMoney,
-} from '../data/safariData';
+} from '../safariData';
 import {
   CampTier,
   CurrencyCode,

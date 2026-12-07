@@ -17,7 +17,7 @@ import {
   formatTicketMoney,
   getOrganizerInitials,
   sanitizeOrganizerInitialsInput,
-} from '../src/data/safariData.ts';
+} from '../src/safariData.ts';
 import type {
   BusinessPartner,
   CampTier,

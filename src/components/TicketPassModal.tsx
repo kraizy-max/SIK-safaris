@@ -1,6 +1,6 @@
 import { Check, Copy, Download, Share2, Ticket, X, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { DEFAULT_TICKET_DESIGN } from '../data/safariData';
+import { DEFAULT_TICKET_DESIGN } from '../safariData';
 import type { PublicTicketPass } from '../services/api';
 import type { TicketDesignConfig } from '../types/safari';
 import { buildTicketPassUrl, downloadTicketPassPng } from '../utils/ticketQr';

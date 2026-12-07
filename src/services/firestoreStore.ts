@@ -17,7 +17,7 @@ import {
   STARTER_PACKAGE_IDS,
   STARTER_UNAUTHORED_EVENT_IDS,
   STARTER_UNAUTHORED_OFFER_IDS,
-} from '../data/safariData';
+} from '../safariData';
 import type {
   BusinessPartner,
   CoOwnerProfile,

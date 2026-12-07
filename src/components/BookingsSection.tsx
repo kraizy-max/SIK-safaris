@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { formatMoney, formatWhatsAppHref } from '../data/safariData';
+import { formatMoney, formatWhatsAppHref } from '../safariData';
 import {
   BookingStatus,
   CurrencyCode,

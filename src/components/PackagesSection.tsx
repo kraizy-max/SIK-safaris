@@ -11,7 +11,7 @@ import {
   UGANDA_BEACH_DIRECTORY,
   UgandaBeachDirectoryItem,
   formatMoney,
-} from '../data/safariData';
+} from '../safariData';
 import type { TripSearchResponse } from '../services/api';
 import {
   CurrencyCode,

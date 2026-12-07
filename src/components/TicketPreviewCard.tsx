@@ -6,7 +6,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { DEFAULT_TICKET_DESIGN, formatTicketMoney, getOrganizerInitials } from '../data/safariData';
+import { DEFAULT_TICKET_DESIGN, formatTicketMoney, getOrganizerInitials } from '../safariData';
 import type {
   CurrencyCode,
   TicketDesignConfig,

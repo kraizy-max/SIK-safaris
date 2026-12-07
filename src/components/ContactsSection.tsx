@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_CONTACT_DESK, UGANDA_BEACH_NAMES, formatWhatsAppHref } from '../data/safariData';
+import { DEFAULT_CONTACT_DESK, UGANDA_BEACH_NAMES, formatWhatsAppHref } from '../safariData';
 import { ContactDeskConfig, ContactInquiry, SafariPackage, TravelerProfile } from '../types/safari';
 
 interface ContactsSectionProps {

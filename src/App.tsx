@@ -38,7 +38,7 @@ import {
   type UgandaBeachDirectoryItem,
   buildOrganizerTicketDesign,
   isOwnerEmail,
-} from './data/safariData';
+} from './safariData';
 import {
   COOKIE_SESSION_SENTINEL,
   type CatalogMetaResponse,

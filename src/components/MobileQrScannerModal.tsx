@@ -16,7 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { formatTicketMoney, getOrganizerInitials } from '../data/safariData';
+import { formatTicketMoney, getOrganizerInitials } from '../safariData';
 import {
   pairScannerDeviceApi,
   updateTicketStatusApi,

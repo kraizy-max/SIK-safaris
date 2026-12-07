@@ -1,6 +1,6 @@
 import { Bell, Globe, Moon, Settings, Sun, UserCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CURRENCY_CONFIG, CURRENCY_LIST } from '../data/safariData';
+import { CURRENCY_CONFIG, CURRENCY_LIST } from '../safariData';
 import { CurrencyCode, ThemeMode, TravelerProfile } from '../types/safari';
 
 interface SettingsModalProps {
