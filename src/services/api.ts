@@ -1609,7 +1609,7 @@ export async function forgotPasswordApi(
     ok: true,
     isOwner: isOwnerEmail(cleanEmail),
     message:
-      'Password reset email sent! Check your inbox (and spam folder) and follow the link from Firebase to choose a new password.',
+      'Password reset email sent! Check your inbox (and spam folder) and follow the link to choose a new password.',
   };
 }
 
@@ -1620,7 +1620,7 @@ export async function resetPasswordApi(_payload: {
   keepSignedIn?: boolean;
 }): Promise<AuthResponse> {
   throw new Error(
-    '6-digit reset codes require a backend server. Use "Forgot password?" to receive a secure Firebase password reset link in your email inbox.'
+    '6-digit reset codes require a backend server. Use "Forgot password?" to receive a password reset link in your email inbox.'
   );
 }
 
@@ -1637,7 +1637,7 @@ export async function generateClientResetCodeApi(
   _clientId: string
 ): Promise<{ clientId: string; resetCode: string; expiresAt: string; account: RegisteredAccount }> {
   throw new Error(
-    'Generating 6-digit recovery codes requires a backend server. Use "Send Reset Email" to email the client a Firebase password reset link.'
+    'Generating 6-digit recovery codes requires a backend server. Use "Send Reset Email" to email the client a password reset link.'
   );
 }
 

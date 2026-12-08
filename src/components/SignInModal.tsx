@@ -65,6 +65,7 @@ import {
   TripBooking,
   TripOrganizer,
 } from '../types/safari';
+import { getFriendlyUserErrorMessage } from '../utils/firebaseAuth';
 
 function compressAvatarToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -454,7 +455,7 @@ export function SignInModal({
       setNameSaveState('saved');
     } catch (err) {
       setNameSaveState('idle');
-      setErrorMsg(err instanceof Error ? err.message : 'Could not save name.');
+      setErrorMsg(getFriendlyUserErrorMessage(err, 'Could not save name.'));
     }
   };
 
@@ -579,7 +580,7 @@ export function SignInModal({
         setInfoMsg(res.message);
         setResetIsOwnerNotice(res.isOwner);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Could not send password reset email.');
+        setErrorMsg(getFriendlyUserErrorMessage(err, 'Could not send password reset email.'));
       } finally {
         setSubmitting(false);
       }
@@ -622,7 +623,7 @@ export function SignInModal({
         });
         onClose();
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Could not update profile.');
+        setErrorMsg(getFriendlyUserErrorMessage(err, 'Could not update profile.'));
       } finally {
         setSubmitting(false);
       }
@@ -675,7 +676,7 @@ export function SignInModal({
         setPassword('');
       } catch (err) {
         setErrorMsg(
-          err instanceof Error ? err.message : 'Could not submit Trip Organiser application.'
+          getFriendlyUserErrorMessage(err, 'Could not submit Trip Organiser application.')
         );
       } finally {
         setSubmitting(false);
@@ -736,7 +737,7 @@ export function SignInModal({
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+      const msg = getFriendlyUserErrorMessage(err, 'Authentication failed. Please try again.');
       if (
         code === 'POLICIES_REQUIRED' ||
         msg.toLowerCase().includes('terms & conditions')
@@ -774,7 +775,7 @@ export function SignInModal({
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : 'Google sign-in failed. Please try again.';
+      const msg = getFriendlyUserErrorMessage(err, 'Google sign-in failed. Please try again.');
       if (
         code === 'POLICIES_REQUIRED' ||
         msg.toLowerCase().includes('terms & conditions')
@@ -812,7 +813,7 @@ export function SignInModal({
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : 'Apple ID sign-in failed. Please try again.';
+      const msg = getFriendlyUserErrorMessage(err, 'Apple ID sign-in failed. Please try again.');
       if (
         code === 'POLICIES_REQUIRED' ||
         msg.toLowerCase().includes('terms & conditions')
@@ -844,7 +845,7 @@ export function SignInModal({
       setChangePassOpen(false);
       setInfoMsg('Your password has been updated.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not change password.');
+      setErrorMsg(getFriendlyUserErrorMessage(err, 'Could not change password.'));
     } finally {
       setChangePassLoading(false);
     }
@@ -1335,10 +1336,7 @@ export function SignInModal({
                     } catch (err) {
                       setClientAdminFeedback({
                         type: 'error',
-                        text:
-                          err instanceof Error
-                            ? err.message
-                            : 'Could not complete cloud sync.',
+                        text: getFriendlyUserErrorMessage(err, 'Could not complete cloud sync.'),
                       });
                     } finally {
                       setCloudConnecting(false);
@@ -1801,10 +1799,10 @@ export function SignInModal({
                               } catch (err) {
                                 setClientAdminFeedback({
                                   type: 'error',
-                                  text:
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Could not lock client account.',
+                                  text: getFriendlyUserErrorMessage(
+                                    err,
+                                    'Could not lock client account.'
+                                  ),
                                 });
                               } finally {
                                 setUnlockActionLoadingId(null);
@@ -1889,7 +1887,7 @@ export function SignInModal({
                           </div>
 
                           <p className="text-[11px] text-[#4C5849] dark:text-[#A4B2A0] leading-relaxed">
-                            Unlocking clears any account lock in Firestore. You can also trigger a Firebase password reset email straight to {client.email}.
+                            Unlocking clears any active account lock. You can also send a password reset email straight to {client.email}.
                           </p>
 
                           <div className="flex flex-wrap items-center gap-2">
@@ -1909,10 +1907,10 @@ export function SignInModal({
                                 } catch (err) {
                                   setClientAdminFeedback({
                                     type: 'error',
-                                    text:
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Could not unlock client account.',
+                                    text: getFriendlyUserErrorMessage(
+                                      err,
+                                      'Could not unlock client account.'
+                                    ),
                                   });
                                 } finally {
                                   setUnlockActionLoadingId(null);
@@ -1944,10 +1942,10 @@ export function SignInModal({
                                 } catch (err) {
                                   setClientAdminFeedback({
                                     type: 'error',
-                                    text:
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Could not send reset email.',
+                                    text: getFriendlyUserErrorMessage(
+                                      err,
+                                      'Could not send reset email.'
+                                    ),
                                   });
                                 } finally {
                                   setUnlockActionLoadingId(null);
@@ -1991,10 +1989,10 @@ export function SignInModal({
                                 } catch (err) {
                                   setClientAdminFeedback({
                                     type: 'error',
-                                    text:
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Could not delete client account.',
+                                    text: getFriendlyUserErrorMessage(
+                                      err,
+                                      'Could not delete client account.'
+                                    ),
                                   });
                                 } finally {
                                   setDeletingClientId(null);
@@ -3108,7 +3106,7 @@ export function SignInModal({
               </div>
               {!traveler && isOwnerEmail(email) && ownerClaimRequired && (
                 <p className="mt-1.5 text-[11px] font-medium text-[#DCFCE7] bg-[#1F3A1D]/65 border border-[#86EFAC]/30 rounded-lg px-2.5 py-1.5">
-                  Owner account: sign in with Google or your registered Firebase Email/Password credentials.
+                  Owner account: sign in with Google or your registered Email &amp; Password.
                 </p>
               )}
             </div>

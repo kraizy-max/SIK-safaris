@@ -28,14 +28,29 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (this.state.hasError) {
-      let friendly = this.state.errorMessage;
+      let friendly = 'Something went wrong while loading SIK Safaris. Please reload the page and try again.';
+      const raw = this.state.errorMessage || '';
       try {
-        const parsed = JSON.parse(this.state.errorMessage) as { error?: string; operationType?: string };
+        const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
         if (parsed && parsed.error) {
-          friendly = `Cloud sync permission error (${parsed.operationType || 'access'}): ${parsed.error}`;
+          console.error('[ErrorBoundary Technical Details]', parsed);
+          if (/permission|insufficient/i.test(parsed.error)) {
+            friendly =
+              'You do not have permission to access this data right now. Please sign in with an authorized account or reload the page.';
+          } else if (/quota|resource-exhausted/i.test(parsed.error)) {
+            friendly = 'Our service is temporarily busy. Please wait a moment and reload the page.';
+          } else {
+            friendly = 'We could not sync your data right now. Please reload the page and try again.';
+          }
         }
       } catch {
-        // Non-JSON message
+        if (/firebase|firestore|auth\/|firestore\/|api[_ -]?key|configuration|permission|quota|offline/i.test(raw)) {
+          console.error('[ErrorBoundary Technical Error]', raw);
+          friendly =
+            'We are having trouble connecting to our services right now. Please check your connection and reload the page.';
+        } else if (raw) {
+          friendly = raw;
+        }
       }
 
       return (

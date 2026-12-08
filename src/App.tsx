@@ -169,6 +169,7 @@ import {
 } from './services/firestoreStore';
 import {
   getFirebaseCurrentUser,
+  getFriendlyUserErrorMessage,
   signInWithApplePopup,
   signInWithGooglePopup,
   signOutFirebaseAuth,
@@ -1177,7 +1178,7 @@ export default function App() {
           }
         })
         .catch((err) => {
-          setPassModalError(err instanceof Error ? err.message : 'Ticket pass not found.');
+          setPassModalError(getFriendlyUserErrorMessage(err, 'Ticket pass not found.'));
           setPassModalData(null);
         })
         .finally(() => setPassModalLoading(false));
@@ -1390,9 +1391,10 @@ export default function App() {
               setOrganizerOffers([]);
               setOrganizerDashboardOpen(false);
               setConfirmationToast(
-                err instanceof Error
-                  ? err.message
-                  : 'Your Trip Organiser access was revoked by the Owner.'
+                getFriendlyUserErrorMessage(
+                  err,
+                  'Your Trip Organiser access was revoked by the Owner.'
+                )
               );
             }
           }
@@ -1671,7 +1673,7 @@ export default function App() {
             }.`
       );
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not save package.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not save package.'));
     }
   };
 
@@ -1692,7 +1694,7 @@ export default function App() {
       setEditingPackage(null);
       setConfirmationToast('Package removed from your catalog.');
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not delete package.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not delete package.'));
     }
   };
 
@@ -1715,7 +1717,7 @@ export default function App() {
       setOwnerPricingOpen(false);
       setConfirmationToast('Owner pricing, stay tier rates, and currency rates updated.');
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not update pricing.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not update pricing.'));
     }
   };
 
@@ -1844,7 +1846,7 @@ export default function App() {
         scrollToSection('bookings-section');
       }
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not submit booking.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not submit booking.'));
     }
   };
 
@@ -1914,7 +1916,7 @@ export default function App() {
         `Payment verified — ${updated.reference} (${updated.packageTitle}) is now Confirmed.`
       );
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not confirm booking.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not confirm booking.'));
     }
   };
 
@@ -1925,7 +1927,7 @@ export default function App() {
       setBookings((prev) => prev.map((b) => (b.id === id ? updated : b)));
       void syncBookingToFirestore(updated).catch(() => {});
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not cancel booking.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not cancel booking.'));
     }
   };
 
@@ -1936,7 +1938,7 @@ export default function App() {
       setBookings((prev) => prev.filter((b) => b.id !== id));
       void deleteBookingFromFirestore(id).catch(() => {});
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not remove booking.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not remove booking.'));
     }
   };
 
@@ -2298,7 +2300,7 @@ export default function App() {
           : `Removed your like from "${res.event.title}".`
       );
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not update event like.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not update event like.'));
     } finally {
       setLikingEventId(null);
     }
@@ -2949,7 +2951,7 @@ export default function App() {
       setConfirmationToast(`Confirmed booking ${res.booking.reference}.`);
     } catch (err) {
       setConfirmationToast(
-        err instanceof Error ? err.message : 'Could not confirm booking right now.'
+        getFriendlyUserErrorMessage(err, 'Could not confirm booking right now.')
       );
     }
   };
@@ -3399,7 +3401,7 @@ export default function App() {
       setChatMessages((prev) => [...prev, message]);
       void syncChatMessageToFirestore(message).catch(() => {});
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not send message.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not send message.'));
     }
   };
 
@@ -3459,7 +3461,7 @@ export default function App() {
         void syncBookingToFirestore(quoteBooking).catch(() => {});
       }
     } catch (err) {
-      setConfirmationToast(err instanceof Error ? err.message : 'Could not submit inquiry.');
+      setConfirmationToast(getFriendlyUserErrorMessage(err, 'Could not submit inquiry.'));
     }
   };
 

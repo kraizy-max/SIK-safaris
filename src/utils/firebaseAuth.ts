@@ -54,26 +54,67 @@ let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
 let connectionCheckPromise: Promise<void> | null = null;
 
+function isMissingOrPlaceholder(val: unknown): boolean {
+  if (typeof val !== 'string') return true;
+  const trimmed = val.trim();
+  return !trimmed || trimmed === 'remixed-project-id' || trimmed.startsWith('YOUR_');
+}
+
+function logFirebaseConfigFailure(context: string, details: unknown): void {
+  console.error(`[Firebase Configuration Error] ${context}:`, details);
+}
+
 export function getFirebaseApp(): FirebaseApp {
   if (!cachedApp) {
-    cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    if (
+      !firebaseConfig ||
+      isMissingOrPlaceholder(firebaseConfig.apiKey) ||
+      isMissingOrPlaceholder(firebaseConfig.projectId) ||
+      isMissingOrPlaceholder(firebaseConfig.appId)
+    ) {
+      logFirebaseConfigFailure('Invalid or incomplete firebase-applet-config.json', {
+        hasApiKey: Boolean(firebaseConfig?.apiKey),
+        projectId: firebaseConfig?.projectId ?? null,
+        hasAppId: Boolean(firebaseConfig?.appId),
+      });
+      throw new Error('Account and cloud services are temporarily unavailable. Please try again later.');
+    }
+    try {
+      cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    } catch (err) {
+      logFirebaseConfigFailure('Failed to initialize Firebase App', err);
+      throw new Error('Account and cloud services are temporarily unavailable. Please try again later.');
+    }
   }
   return cachedApp;
 }
 
 export function getFirebaseAuthInstance(): Auth {
   if (!cachedAuth) {
-    cachedAuth = getAuth(getFirebaseApp());
+    try {
+      cachedAuth = getAuth(getFirebaseApp());
+    } catch (err) {
+      logFirebaseConfigFailure('Failed to initialize Firebase Auth', err);
+      throw new Error('Sign-in service is temporarily unavailable. Please try again later.');
+    }
   }
   return cachedAuth;
 }
 
 export function getFirestoreDb(): Firestore {
   if (!cachedDb) {
-    const app = getFirebaseApp();
-    cachedDb = firebaseConfig.firestoreDatabaseId
-      ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-      : getFirestore(app);
+    try {
+      const app = getFirebaseApp();
+      cachedDb = firebaseConfig.firestoreDatabaseId
+        ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+        : getFirestore(app);
+    } catch (err) {
+      logFirebaseConfigFailure('Failed to initialize Cloud Firestore', {
+        firestoreDatabaseId: firebaseConfig?.firestoreDatabaseId ?? null,
+        error: err,
+      });
+      throw new Error('Data sync service is temporarily unavailable. Please try again later.');
+    }
   }
   return cachedDb;
 }
@@ -117,18 +158,78 @@ export async function setFirebaseAuthPersistence(keepSignedIn = false): Promise<
   }
 }
 
+const TECHNICAL_FIREBASE_PATTERN =
+  /firebase|firestore|auth\/|firestore\/|firebaseConfig|firestoreDatabaseId|api[_ -]?key|permission[_ -]?denied|missing or insufficient permissions|quota exceeded|resource-exhausted|client is offline|unauthorized-domain|operation-not-allowed|configuration-not-found|app-not-authorized|invalid-app-credential|invalid-tenant-id|internal-error/i;
+
+export function getFriendlyUserErrorMessage(err: unknown, fallbackMessage: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return fallbackMessage;
+
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: unknown;
+        operationType?: unknown;
+        path?: unknown;
+      };
+      if (parsed && typeof parsed === 'object' && 'error' in parsed) {
+        console.error('[Firebase Operation Technical Details]', parsed);
+        const inner = typeof parsed.error === 'string' ? parsed.error : '';
+        if (/quota|resource-exhausted|cooldown/i.test(inner)) {
+          return 'Our service is temporarily busy. Please wait a moment and try again.';
+        }
+        if (/permission|insufficient/i.test(inner)) {
+          return 'You do not have permission to complete this action. Please make sure you are signed in with an authorized account.';
+        }
+        if (/offline|unavailable|network|failed to get document/i.test(inner)) {
+          return 'Unable to connect right now. Please check your internet connection and try again.';
+        }
+        if (/config|api.?key|project|database|not-found/i.test(inner)) {
+          return 'This service is temporarily unavailable. Please try again later or contact support.';
+        }
+        return fallbackMessage;
+      }
+    } catch {
+      // Non-JSON error text
+    }
+  }
+
+  if (TECHNICAL_FIREBASE_PATTERN.test(trimmed)) {
+    console.error('[Firebase Technical Error]', err);
+    if (/quota|resource-exhausted|cooldown|too-many-requests/i.test(trimmed)) {
+      return 'Our service is temporarily busy. Please wait a moment and try again.';
+    }
+    if (/permission|insufficient/i.test(trimmed)) {
+      return 'You do not have permission to complete this action. Please make sure you are signed in with an authorized account.';
+    }
+    if (/offline|network|unavailable|failed to get document/i.test(trimmed)) {
+      return 'Unable to connect right now. Please check your internet connection and try again.';
+    }
+    if (/operation-not-allowed|unauthorized-domain|configuration|api.?key|app-not-authorized|firebase console|firebase authentication/i.test(trimmed)) {
+      return 'This feature is temporarily unavailable right now. Please try another option or contact support.';
+    }
+    return fallbackMessage;
+  }
+
+  return trimmed;
+}
+
 function mapFirebaseAuthError(err: unknown, fallbackMessage: string): Error {
   const code =
     err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+
   switch (code) {
     case 'auth/invalid-email':
       return new Error('Please enter a valid email address.');
     case 'auth/user-disabled':
-      return new Error('This account has been disabled in Firebase Authentication.');
+      console.warn('[Firebase Auth] Disabled account attempted sign-in:', { code });
+      return new Error('This account has been disabled. Please contact support for assistance.');
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return new Error('Invalid email or password. Please check your credentials or reset your password.');
+      return new Error('Invalid email or password. Please check your details or reset your password.');
     case 'auth/email-already-in-use':
       return new Error('An account with this email already exists. Please sign in instead.');
     case 'auth/weak-password':
@@ -136,24 +237,74 @@ function mapFirebaseAuthError(err: unknown, fallbackMessage: string): Error {
     case 'auth/too-many-requests':
       return new Error('Too many attempts. Please wait a few minutes and try again.');
     case 'auth/operation-not-allowed':
+      console.error(
+        '[Firebase Configuration Error] Sign-in provider is not enabled in Firebase Console (Authentication → Sign-in method):',
+        { code, message: rawMessage, error: err }
+      );
       return new Error(
-        'Email/Password sign-in is not enabled yet in Firebase Console (Authentication → Sign-in method → Email/Password).'
+        'This sign-in option is currently unavailable. Please try another sign-in method or contact support.'
       );
     case 'auth/requires-recent-login':
-      return new Error('Please sign out and sign back in recently before changing your password.');
+      return new Error('For your security, please sign out and sign back in before changing your password.');
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return new Error('Sign-in popup was closed before completing.');
+      return new Error('Sign-in was cancelled before completing. Please try again.');
     case 'auth/popup-blocked':
-      return new Error('Your browser blocked the sign-in popup. Allow popups for this site and try again.');
+      return new Error('Your browser blocked the sign-in window. Please allow pop-ups for this site and try again.');
     case 'auth/unauthorized-domain':
-      return new Error('This domain is not authorized in Firebase Authentication settings.');
+      console.error(
+        '[Firebase Configuration Error] Current domain is not authorized in Firebase Authentication settings:',
+        {
+          code,
+          origin: typeof window !== 'undefined' ? window.location.origin : 'unknown',
+          message: rawMessage,
+          error: err,
+        }
+      );
+      return new Error(
+        'Sign-in is not available from this web address right now. Please contact support for assistance.'
+      );
+    case 'auth/configuration-not-found':
+    case 'auth/invalid-api-key':
+    case 'auth/app-not-authorized':
+    case 'auth/app-deleted':
+    case 'auth/invalid-app-credential':
+    case 'auth/invalid-tenant-id':
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/invalid-continue-uri':
+    case 'auth/missing-continue-uri':
+    case 'auth/missing-android-pkg-name':
+    case 'auth/missing-ios-bundle-id':
+    case 'auth/rejected-credential':
+      console.error('[Firebase Configuration Error] Firebase Auth setup failure:', {
+        code,
+        message: rawMessage,
+        error: err,
+      });
+      return new Error(
+        'Sign-in is temporarily unavailable due to a service setup issue. Please try again later or contact support.'
+      );
+    case 'auth/network-request-failed':
+      console.warn('[Firebase Auth] Network failure:', { code, message: rawMessage });
+      return new Error('Unable to connect right now. Please check your internet connection and try again.');
+    case 'auth/internal-error':
+    case 'auth/quota-exceeded':
+      console.error('[Firebase Auth Service Error]:', { code, message: rawMessage, error: err });
+      return new Error('Sign-in service is temporarily busy. Please try again in a few minutes.');
     case 'auth/account-exists-with-different-credential':
       return new Error(
-        'An account with this email already exists using another sign-in method (such as Google or Email/Password).'
+        'An account with this email already exists using a different sign-in method (such as Google or Email & Password).'
       );
     default:
-      return new Error(err instanceof Error ? err.message : fallbackMessage);
+      if (!code && rawMessage && !TECHNICAL_FIREBASE_PATTERN.test(rawMessage)) {
+        return new Error(rawMessage);
+      }
+      console.error('[Firebase Auth Technical Error]:', {
+        code: code || 'unknown',
+        message: rawMessage,
+        error: err,
+      });
+      return new Error(fallbackMessage);
   }
 }
 
@@ -198,7 +349,12 @@ export async function testConnection(): Promise<boolean> {
     } catch (error) {
       ok = false;
       if (error instanceof Error && error.message.includes('the client is offline')) {
-        console.error('Please check your Firebase configuration (Firestore client is offline).');
+        console.error(
+          '[Firebase Configuration Error] Please check your Firebase configuration (Firestore client is offline):',
+          error
+        );
+      } else {
+        console.error('[Firebase Connection Check Error]:', error);
       }
     }
   })();
