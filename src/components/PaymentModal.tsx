@@ -2,7 +2,6 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
-  ExternalLink,
   Landmark,
   Lock,
   Printer,
@@ -13,11 +12,7 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { CURRENCY_LIST, formatMoney } from '../safariData';
-import {
-  PaymentCheckoutResult,
-  checkoutPaymentApi,
-  initiateGatewayPaymentApi,
-} from '../services/api';
+import { PaymentCheckoutResult, checkoutPaymentApi } from '../services/api';
 import {
   CurrencyCode,
   OwnerPaymentSettings,
@@ -119,7 +114,6 @@ export function PaymentModal({
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [gatewayLoading, setGatewayLoading] = useState<'flutterwave' | 'stripe' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [receiptResult, setReceiptResult] = useState<PaymentCheckoutResult | null>(null);
 
@@ -132,7 +126,6 @@ export function PaymentModal({
     setCardExpiry('');
     setCardCvv('');
     setSubmitting(false);
-    setGatewayLoading(null);
 
     if (target.kind === 'receipt') {
       setReceiptResult({ payment: target.payment, ticket: target.ticket });
@@ -225,28 +218,6 @@ export function PaymentModal({
       setErrorMsg(err instanceof Error ? err.message : 'Payment could not be processed.');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleGatewayLaunch = async (gateway: 'flutterwave' | 'stripe') => {
-    if (gatewayLoading || submitting || target.kind === 'receipt') return;
-    setGatewayLoading(gateway);
-    setErrorMsg('');
-    try {
-      const { redirectUrl } = await initiateGatewayPaymentApi(authToken, {
-        gateway,
-        kind: target.kind,
-        bookingId: isBooking ? target.booking.id : undefined,
-        checkoutToken: isBooking ? target.checkoutToken : undefined,
-        organizerId: isCommission ? target.organizer.id : undefined,
-        amountUsd: isCommission ? payableUsd : undefined,
-        payMode: isBooking && canDeposit ? payMode : 'full',
-        currency,
-      });
-      window.location.assign(redirectUrl);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not launch gateway checkout.');
-      setGatewayLoading(null);
     }
   };
 
@@ -817,38 +788,10 @@ export function PaymentModal({
               </button>
 
               {(paymentSettings.liveGateways?.flutterwave || paymentSettings.liveGateways?.stripe) && (
-                <div className="pt-2 border-t border-[#EDF1EB] dark:border-[#242D22] space-y-2">
-                  <p className="text-[11px] font-semibold text-[#5A6657] dark:text-[#A4B2A0] text-center">
-                    Or pay via connected live gateway
+                <div className="pt-2 border-t border-[#EDF1EB] dark:border-[#242D22]">
+                  <p className="text-[11px] text-[#5A6657] dark:text-[#A4B2A0] text-center leading-relaxed">
+                    Hosted Flutterwave and Stripe redirects require a backend server. Use MTN MoMo, Airtel Money, Card verification, or Bank Transfer above.
                   </p>
-                  <div className="flex flex-wrap gap-2">
-                    {paymentSettings.liveGateways?.flutterwave && (
-                      <button
-                        type="button"
-                        disabled={Boolean(gatewayLoading) || submitting}
-                        onClick={() => handleGatewayLaunch('flutterwave')}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#1B2219] hover:bg-[#F8FAF7] dark:hover:bg-[#222A20] text-xs font-semibold text-[#181D17] dark:text-[#EEF3EC] cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#B8D8B0]" />
-                        <span>
-                          {gatewayLoading === 'flutterwave' ? 'Opening...' : 'Flutterwave Checkout'}
-                        </span>
-                      </button>
-                    )}
-                    {paymentSettings.liveGateways?.stripe && (
-                      <button
-                        type="button"
-                        disabled={Boolean(gatewayLoading) || submitting}
-                        onClick={() => handleGatewayLaunch('stripe')}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#1B2219] hover:bg-[#F8FAF7] dark:hover:bg-[#222A20] text-xs font-semibold text-[#181D17] dark:text-[#EEF3EC] cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#B8D8B0]" />
-                        <span>
-                          {gatewayLoading === 'stripe' ? 'Opening...' : 'Stripe Checkout'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
             </form>

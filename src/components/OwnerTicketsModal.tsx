@@ -2808,10 +2808,10 @@ export function OwnerTicketsModal({
               <div className="rounded-xl border border-[#DCE3D9] bg-[#F8FAF7] p-4 space-y-3">
                 <div>
                   <p className="text-xs font-bold text-[#181D17]">
-                    Permit Mobile Phones via Camera QR (No Client Scanner Link)
+                    Staff Mobile Scanner Access (Sign-In Required in Static Mode)
                   </p>
                   <p className="text-xs text-[#4C5849] leading-relaxed mt-0.5">
-                    Generate a pairing QR code right here. Staff &amp; guides simply open their mobile phone&apos;s camera and scan this QR code to be permitted to scan guest tickets—regular client accounts never see any Mobile QR Scanner link, and co-owners open the scanner directly inside their Co-Owner account.
+                    Unauthenticated external device pairing codes require a backend server. In this static deployment, gate staff &amp; guides open the QR scanner directly after signing in on their phone with a Co-Owner or Approved Trip Organiser account.
                   </p>
                 </div>
 

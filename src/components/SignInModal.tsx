@@ -52,7 +52,6 @@ import {
   formatWhatsAppHref,
   isOwnerEmail,
 } from '../safariData';
-import { checkPolicyStatusApi } from '../services/api';
 import {
   CoOwnerProfile,
   ContactDeskConfig,
@@ -154,7 +153,7 @@ interface SignInModalProps {
     silent?: boolean;
     portal?: 'traveler' | 'organizer';
     inviteCode?: string;
-  }) => Promise<void>;
+  }) => Promise<{ verificationRequired?: boolean; message?: string } | void>;
   onOrganizerApply?: (payload: {
     businessName: string;
     contactPerson: string;
@@ -184,17 +183,10 @@ interface SignInModalProps {
     inviteCode?: string;
   }) => Promise<void>;
   onRequestPasswordReset?: (email: string) => Promise<{ isOwner: boolean; message: string }>;
-  onResetPassword?: (payload: {
-    email: string;
-    code: string;
-    newPassword: string;
-    keepSignedIn?: boolean;
-  }) => Promise<void>;
   onChangePassword?: (payload: { currentPassword: string; newPassword: string }) => Promise<void>;
-  onGenerateClientResetCode?: (clientId: string) => Promise<void>;
   onUnlockClientAccount?: (
     clientId: string,
-    options?: { newPassword?: string; generateCode?: boolean }
+    options?: { newPassword?: string; generateCode?: boolean; sendResetEmail?: boolean }
   ) => Promise<void>;
   onLockClientAccount?: (clientId: string) => Promise<void>;
   onDeleteClientAccount?: (clientId: string) => Promise<void>;
@@ -265,9 +257,7 @@ export function SignInModal({
   onGoogleSignIn,
   onAppleSignIn,
   onRequestPasswordReset,
-  onResetPassword,
   onChangePassword,
-  onGenerateClientResetCode,
   onUnlockClientAccount,
   onLockClientAccount,
   onDeleteClientAccount,
@@ -308,7 +298,6 @@ export function SignInModal({
   const [cloudConnecting, setCloudConnecting] = useState(false);
   const [clientSearch, setClientSearch] = useState('');
   const [unlockingClientId, setUnlockingClientId] = useState<string | null>(null);
-  const [unlockTempPassword, setUnlockTempPassword] = useState('');
   const [unlockActionLoadingId, setUnlockActionLoadingId] = useState<string | null>(null);
   const [confirmDeleteClientId, setConfirmDeleteClientId] = useState<string | null>(null);
   const [deletingClientId, setDeletingClientId] = useState<string | null>(null);
@@ -331,29 +320,21 @@ export function SignInModal({
   const [appleLoading, setAppleLoading] = useState(false);
   const [ownerToolsOpen, setOwnerToolsOpen] = useState(false);
 
-  // Forgot / Reset / Change Password state
-  const [resetCodeSent, setResetCodeSent] = useState(false);
+  // Forgot / Change Password state
   const [resetIsOwnerNotice, setResetIsOwnerNotice] = useState(false);
-  const [resetCode, setResetCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
   const [infoMsg, setInfoMsg] = useState('');
 
   const [changePassOpen, setChangePassOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [changeNewPassword, setChangeNewPassword] = useState('');
   const [changePassLoading, setChangePassLoading] = useState(false);
-  const [generatingCodeId, setGeneratingCodeId] = useState<string | null>(null);
   const [connectNotes, setConnectNotes] = useState<Record<string, string>>({});
   const [connectingInquiryId, setConnectingInquiryId] = useState<string | null>(null);
   const [showInviteField, setShowInviteField] = useState(Boolean(initialInviteCode));
 
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
-  const [serverPoliciesAccepted, setServerPoliciesAccepted] = useState(false);
   const [signinRequiresPolicies, setSigninRequiresPolicies] = useState(false);
-  const [emailOwnerClaimRequired, setEmailOwnerClaimRequired] = useState<boolean | null>(null);
   const [activeDoc, setActiveDoc] = useState<'terms' | 'privacy' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -403,7 +384,6 @@ export function SignInModal({
     setDirectoryFilter('clients');
     setClientSearch('');
     setUnlockingClientId(null);
-    setUnlockTempPassword('');
     setUnlockActionLoadingId(null);
     setConfirmDeleteClientId(null);
     setDeletingClientId(null);
@@ -418,25 +398,17 @@ export function SignInModal({
     setInviteCode(initialInviteCode ? initialInviteCode.trim().toUpperCase() : '');
     setShowInviteField(Boolean(initialInviteCode));
     setShowPassword(false);
-    setResetCodeSent(false);
     setResetIsOwnerNotice(false);
-    setResetCode('');
-    setNewPassword('');
-    setConfirmNewPassword('');
-    setShowNewPassword(false);
     setInfoMsg('');
     setChangePassOpen(false);
     setCurrentPassword('');
     setChangeNewPassword('');
     setChangePassLoading(false);
-    setGeneratingCodeId(null);
     setConnectNotes({});
     setConnectingInquiryId(null);
     setAcceptedTerms(Boolean(traveler));
     setAcceptedPrivacy(Boolean(traveler));
-    setServerPoliciesAccepted(Boolean(traveler));
     setSigninRequiresPolicies(false);
-    setEmailOwnerClaimRequired(null);
     setActiveDoc(null);
     setErrorMsg('');
     setSubmitting(false);
@@ -499,45 +471,6 @@ export function SignInModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, isOpen, traveler?.email, traveler?.name]);
 
-  useEffect(() => {
-    if (!isOpen || traveler || authMode === 'forgot') {
-      setServerPoliciesAccepted(false);
-      setEmailOwnerClaimRequired(null);
-      return;
-    }
-
-    const clean = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-      setServerPoliciesAccepted(false);
-      setEmailOwnerClaimRequired(null);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void checkPolicyStatusApi(clean)
-        .then((res) => {
-          if (!cancelled) {
-            setServerPoliciesAccepted(authMode === 'signin' && Boolean(res.policiesAccepted));
-            setEmailOwnerClaimRequired(
-              typeof res.ownerClaimRequired === 'boolean' ? res.ownerClaimRequired : null
-            );
-          }
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setServerPoliciesAccepted(false);
-            setEmailOwnerClaimRequired(null);
-          }
-        });
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [email, authMode, isOpen, traveler]);
-
   if (!isOpen) return null;
 
   const normalizedTypedEmail = email.trim().toLowerCase();
@@ -550,7 +483,7 @@ export function SignInModal({
     traveler ||
       (!isOrganizerApply &&
         authMode === 'signin' &&
-        (matchedAccount?.policiesAcceptedAt || serverPoliciesAccepted))
+        Boolean(matchedAccount?.policiesAcceptedAt))
   );
   const needsPolicyConfirmation =
     !traveler &&
@@ -558,9 +491,7 @@ export function SignInModal({
     (isOrganizerApply ||
       (!hasAcceptedPoliciesPreviously &&
         (authMode === 'signup' ||
-          (authMode === 'signin' &&
-            (signinRequiresPolicies ||
-              (isOwnerEmail(email) && Boolean(emailOwnerClaimRequired)))))));
+          (authMode === 'signin' && signinRequiresPolicies))));
   const effectiveTermsAccepted = !needsPolicyConfirmation || acceptedTerms;
   const effectivePrivacyAccepted = !needsPolicyConfirmation || acceptedPrivacy;
   const isPoliciesAccepted = effectiveTermsAccepted && effectivePrivacyAccepted;
@@ -639,80 +570,26 @@ export function SignInModal({
         return;
       }
 
-      if (!resetCodeSent) {
-        if (!onRequestPasswordReset) return;
-        setSubmitting(true);
-        setErrorMsg('');
-        setInfoMsg('');
-        try {
-          const res = await onRequestPasswordReset(cleanEmail);
-          setInfoMsg(res.message);
-          setResetIsOwnerNotice(res.isOwner);
-          if (!res.isOwner) {
-            setResetCodeSent(true);
-          }
-        } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : 'Could not request password reset.');
-        } finally {
-          setSubmitting(false);
-        }
-        return;
-      }
-
-      if (!onResetPassword) return;
-      if (!/^\d{6}$/.test(resetCode.trim())) {
-        setErrorMsg('Please enter the 6-digit reset code.');
-        return;
-      }
-      if (newPassword.length < 6) {
-        setErrorMsg('New password must be at least 6 characters.');
-        return;
-      }
-      if (newPassword !== confirmNewPassword) {
-        setErrorMsg('New passwords do not match.');
-        return;
-      }
-
+      if (!onRequestPasswordReset) return;
       setSubmitting(true);
       setErrorMsg('');
+      setInfoMsg('');
       try {
-        await onResetPassword({
-          email: cleanEmail,
-          code: resetCode.trim(),
-          newPassword,
-          keepSignedIn,
-        });
-        onClose();
+        const res = await onRequestPasswordReset(cleanEmail);
+        setInfoMsg(res.message);
+        setResetIsOwnerNotice(res.isOwner);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Could not reset password.');
+        setErrorMsg(err instanceof Error ? err.message : 'Could not send password reset email.');
       } finally {
         setSubmitting(false);
       }
       return;
     }
 
-    let effectivePoliciesAccepted = !needsPolicyConfirmation || (acceptedTerms && acceptedPrivacy);
+    const effectivePoliciesAccepted = !needsPolicyConfirmation || (acceptedTerms && acceptedPrivacy);
     if (needsPolicyConfirmation && !effectivePoliciesAccepted) {
-      if (
-        authMode === 'signin' &&
-        portalType !== 'organizer' &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
-      ) {
-        try {
-          const status = await checkPolicyStatusApi(cleanEmail);
-          if (status.policiesAccepted) {
-            setServerPoliciesAccepted(true);
-            setSigninRequiresPolicies(false);
-            effectivePoliciesAccepted = true;
-          }
-        } catch {
-          // Ignore lookup error and fall back to standard validation
-        }
-      }
-      if (!effectivePoliciesAccepted) {
-        setErrorMsg('Please accept both the Terms & Conditions and Privacy Policy to continue.');
-        return;
-      }
+      setErrorMsg('Please accept both the Terms & Conditions and Privacy Policy to continue.');
+      return;
     }
 
     if (traveler) {
@@ -830,7 +707,7 @@ export function SignInModal({
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await onAuthenticate({
+      const authOutcome = await onAuthenticate({
         mode: authMode === 'signup' && portalType === 'traveler' ? 'signup' : 'signin',
         name: cleanName,
         email: cleanEmail,
@@ -846,6 +723,15 @@ export function SignInModal({
             ? inviteCode.trim().toUpperCase()
             : undefined,
       });
+      if (authOutcome && typeof authOutcome === 'object' && authOutcome.verificationRequired) {
+        setAuthMode('signin');
+        setPassword('');
+        setInfoMsg(
+          authOutcome.message ||
+            'Verification email sent! Please click the link in your inbox, then sign in.'
+        );
+        return;
+      }
       onClose();
     } catch (err) {
       const code =
@@ -1887,13 +1773,7 @@ export function SignInModal({
                             type="button"
                             onClick={() => {
                               setConfirmDeleteClientId(null);
-                              if (isUnlockPanelOpen) {
-                                setUnlockingClientId(null);
-                                setUnlockTempPassword('');
-                              } else {
-                                setUnlockingClientId(client.id);
-                                setUnlockTempPassword('');
-                              }
+                              setUnlockingClientId(isUnlockPanelOpen ? null : client.id);
                             }}
                             className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer ${
                               client.isLocked || isUnlockPanelOpen
@@ -1902,31 +1782,7 @@ export function SignInModal({
                             }`}
                           >
                             <Unlock className="w-3 h-3" aria-hidden="true" />
-                            <span>{client.isLocked ? 'Unlock Account' : 'Unlock / Recover'}</span>
-                          </button>
-                        )}
-                        {onGenerateClientResetCode && (
-                          <button
-                            type="button"
-                            disabled={generatingCodeId === client.id}
-                            onClick={async () => {
-                              setGeneratingCodeId(client.id);
-                              try {
-                                await onGenerateClientResetCode(client.id);
-                              } finally {
-                                setGeneratingCodeId(null);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1B2219] hover:bg-[#EDF1EB] dark:hover:bg-[#222A20] font-semibold text-[#181D17] dark:text-[#EEF3EC] transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <KeyRound className="w-3 h-3 text-[#2E502B] dark:text-[#B8D8B0]" aria-hidden="true" />
-                            <span>
-                              {generatingCodeId === client.id
-                                ? 'Generating...'
-                                : client.pendingResetCode
-                                ? 'New Code'
-                                : 'Reset Code'}
-                            </span>
+                            <span>{client.isLocked ? 'Unlock Account' : 'Unlock / Reset Email'}</span>
                           </button>
                         )}
                         {onLockClientAccount && !client.isLocked && (
@@ -2025,15 +1881,16 @@ export function SignInModal({
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
-                                setUnlockingClientId(null);
-                                setUnlockTempPassword('');
-                              }}
+                              onClick={() => setUnlockingClientId(null)}
                               className="text-[11px] font-semibold text-[#5A6657] dark:text-[#A4B2A0] hover:text-[#181D17] dark:hover:text-white cursor-pointer"
                             >
                               Close
                             </button>
                           </div>
+
+                          <p className="text-[11px] text-[#4C5849] dark:text-[#A4B2A0] leading-relaxed">
+                            Unlocking clears any account lock in Firestore. You can also trigger a Firebase password reset email straight to {client.email}.
+                          </p>
 
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -2043,11 +1900,11 @@ export function SignInModal({
                                 setUnlockActionLoadingId(client.id);
                                 setClientAdminFeedback(null);
                                 try {
-                                  await onUnlockClientAccount(client.id, { generateCode: true });
+                                  await onUnlockClientAccount(client.id, {});
                                   setUnlockingClientId(null);
                                   setClientAdminFeedback({
                                     type: 'success',
-                                    text: `Unlocked ${client.name}'s account and generated a 6-digit reset code.`,
+                                    text: `Unlocked ${client.name}'s account.`,
                                   });
                                 } catch (err) {
                                   setClientAdminFeedback({
@@ -2067,38 +1924,22 @@ export function SignInModal({
                               <span>
                                 {unlockActionLoadingId === client.id
                                   ? 'Unlocking...'
-                                  : 'Unlock & Generate 6-Digit Code'}
+                                  : 'Unlock Account'}
                               </span>
                             </button>
-                          </div>
 
-                          <div className="pt-2 border-t border-[#E6ECE3] dark:border-[#242D22] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                            <input
-                              type="text"
-                              value={unlockTempPassword}
-                              onChange={(e) => setUnlockTempPassword(e.target.value)}
-                              placeholder="Or set a temporary password (min 6 chars)"
-                              aria-label={`Set temporary password for ${client.name}`}
-                              className="flex-1 min-h-[36px] px-3 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF3EC]"
-                            />
                             <button
                               type="button"
-                              disabled={
-                                unlockActionLoadingId === client.id ||
-                                unlockTempPassword.length < 6
-                              }
+                              disabled={unlockActionLoadingId === client.id}
                               onClick={async () => {
                                 setUnlockActionLoadingId(client.id);
                                 setClientAdminFeedback(null);
                                 try {
-                                  await onUnlockClientAccount(client.id, {
-                                    newPassword: unlockTempPassword,
-                                  });
-                                  setUnlockTempPassword('');
+                                  await onUnlockClientAccount(client.id, { sendResetEmail: true });
                                   setUnlockingClientId(null);
                                   setClientAdminFeedback({
                                     type: 'success',
-                                    text: `Unlocked ${client.name}'s account and set their temporary password.`,
+                                    text: `Unlocked ${client.name}'s account and sent a password reset link to ${client.email}.`,
                                   });
                                 } catch (err) {
                                   setClientAdminFeedback({
@@ -2106,15 +1947,16 @@ export function SignInModal({
                                     text:
                                       err instanceof Error
                                         ? err.message
-                                        : 'Could not set temporary password.',
+                                        : 'Could not send reset email.',
                                   });
                                 } finally {
                                   setUnlockActionLoadingId(null);
                                 }
                               }}
-                              className="min-h-[36px] px-3 rounded-lg bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
-                              Unlock &amp; Set Password
+                              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Unlock &amp; Send Reset Email</span>
                             </button>
                           </div>
                         </div>
@@ -3264,13 +3106,11 @@ export function SignInModal({
                   }
                 />
               </div>
-              {!traveler &&
-                isOwnerEmail(email) &&
-                (emailOwnerClaimRequired ?? ownerClaimRequired) && (
-                  <p className="mt-1.5 text-[11px] font-medium text-[#DCFCE7] bg-[#1F3A1D]/65 border border-[#86EFAC]/30 rounded-lg px-2.5 py-1.5">
-                    First-time owner sign-in: the password you enter below will be set as your personal owner portal password.
-                  </p>
-                )}
+              {!traveler && isOwnerEmail(email) && ownerClaimRequired && (
+                <p className="mt-1.5 text-[11px] font-medium text-[#DCFCE7] bg-[#1F3A1D]/65 border border-[#86EFAC]/30 rounded-lg px-2.5 py-1.5">
+                  Owner account: sign in with Google or your registered Firebase Email/Password credentials.
+                </p>
+              )}
             </div>
 
             {(traveler ||
@@ -3397,11 +3237,7 @@ export function SignInModal({
                       type="button"
                       onClick={() => {
                         setAuthMode('forgot');
-                        setResetCodeSent(false);
                         setResetIsOwnerNotice(false);
-                        setResetCode('');
-                        setNewPassword('');
-                        setConfirmNewPassword('');
                         setInfoMsg('');
                         setErrorMsg('');
                       }}
@@ -3454,105 +3290,9 @@ export function SignInModal({
             )}
 
             {!traveler && authMode === 'forgot' && (
-              <div className="space-y-3">
-                {!resetCodeSent ? (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[#A9B3A2]">Already received a 6-digit code?</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setResetCodeSent(true);
-                        setErrorMsg('');
-                      }}
-                      className="font-semibold text-[#EFECE6] hover:underline cursor-pointer"
-                    >
-                      Enter code now
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <label
-                          htmlFor="reset-code"
-                          className="block text-xs font-medium text-[#E8EAE3]"
-                        >
-                          6-Digit Reset Code
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetCodeSent(false);
-                            setErrorMsg('');
-                          }}
-                          className="text-xs font-medium text-[#EFECE6] hover:underline cursor-pointer"
-                        >
-                          Request new code
-                        </button>
-                      </div>
-                      <input
-                        id="reset-code"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={resetCode}
-                        onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="e.g. 482910"
-                        className="w-full min-h-[42px] px-3.5 rounded-lg border border-white/18 bg-[#191E15]/60 text-sm font-mono tracking-[0.2em] tabular-nums text-[#F4F5F0] placeholder:text-[#8B9584] focus:border-white/45 focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="reset-new-password"
-                        className="block text-xs font-medium text-[#E8EAE3] mb-1.5"
-                      >
-                        New Password
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="reset-new-password"
-                          type={showNewPassword ? 'text' : 'password'}
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Minimum 6 characters"
-                          className="w-full min-h-[42px] pl-3.5 pr-11 rounded-lg border border-white/18 bg-[#191E15]/60 text-sm text-[#F4F5F0] placeholder:text-[#8B9584] focus:border-white/45 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowNewPassword((prev) => !prev)}
-                          aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                          aria-pressed={showNewPassword}
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-lg text-[#9DA895] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                        >
-                          {showNewPassword ? (
-                            <EyeOff className="w-4 h-4" aria-hidden="true" />
-                          ) : (
-                            <Eye className="w-4 h-4" aria-hidden="true" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="reset-confirm-password"
-                        className="block text-xs font-medium text-[#E8EAE3] mb-1.5"
-                      >
-                        Confirm New Password
-                      </label>
-                      <input
-                        id="reset-confirm-password"
-                        type={showNewPassword ? 'text' : 'password'}
-                        value={confirmNewPassword}
-                        onChange={(e) => setConfirmNewPassword(e.target.value)}
-                        placeholder="Repeat your new password"
-                        className="w-full min-h-[42px] px-3.5 rounded-lg border border-white/18 bg-[#191E15]/60 text-sm text-[#F4F5F0] placeholder:text-[#8B9584] focus:border-white/45 focus:outline-none"
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
+              <p className="text-xs text-[#A9B3A2] leading-relaxed">
+                Enter your registered account email above and we will send a secure password reset link straight to your inbox.
+              </p>
             )}
 
             {traveler && onChangePassword && (
@@ -3810,18 +3550,14 @@ export function SignInModal({
                 >
                   {submitting
                     ? authMode === 'forgot'
-                      ? resetCodeSent
-                        ? 'Resetting...'
-                        : 'Requesting code...'
+                      ? 'Sending reset email...'
                       : portalType === 'organizer' && organizerAuthSubMode === 'apply'
                       ? 'Submitting application...'
                       : authMode === 'signup'
                       ? 'Creating account...'
                       : 'Signing in...'
                     : authMode === 'forgot'
-                    ? resetCodeSent
-                      ? 'Reset Password & Sign In'
-                      : 'Request Reset Code'
+                    ? 'Send Password Reset Email'
                     : portalType === 'organizer' && organizerAuthSubMode === 'apply'
                     ? 'Submit Trip Organiser Request'
                     : portalType === 'organizer'
@@ -3908,7 +3644,6 @@ export function SignInModal({
                             : 'signin'
                         );
                         setShowPassword(false);
-                        setResetCodeSent(false);
                         setResetIsOwnerNotice(false);
                         setSigninRequiresPolicies(false);
                         setInfoMsg('');

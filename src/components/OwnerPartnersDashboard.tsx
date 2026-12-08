@@ -176,7 +176,6 @@ export function OwnerPartnersDashboard({
   const [coName, setCoName] = useState('');
   const [coPhone, setCoPhone] = useState('');
   const [coWhatsapp, setCoWhatsapp] = useState('');
-  const [coPassword, setCoPassword] = useState('');
   const [coSubmitting, setCoSubmitting] = useState(false);
   const [coFeedback, setCoFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [removingCoEmail, setRemovingCoEmail] = useState<string | null>(null);
@@ -184,7 +183,6 @@ export function OwnerPartnersDashboard({
   const [editCoName, setEditCoName] = useState('');
   const [editCoPhone, setEditCoPhone] = useState('');
   const [editCoWhatsapp, setEditCoWhatsapp] = useState('');
-  const [editCoPassword, setEditCoPassword] = useState('');
   const [savingCoEmail, setSavingCoEmail] = useState<string | null>(null);
 
   // Add / Edit Partner modal state
@@ -969,17 +967,15 @@ export function OwnerPartnersDashboard({
                       name: coName.trim() || undefined,
                       phone: coPhone.trim() || undefined,
                       whatsapp: coWhatsapp.trim() || undefined,
-                      password: coPassword.trim() || undefined,
                     });
                     setCoFeedback({
                       type: 'success',
-                      text: `Added Co-Owner ${coEmail.trim().toLowerCase()}. They can now sign in with Google or their portal password.`,
+                      text: `Added Co-Owner ${coEmail.trim().toLowerCase()}. They can sign in with Google, Apple ID, or register with this email in Sign In.`,
                     });
                     setCoEmail('');
                     setCoName('');
                     setCoPhone('');
                     setCoWhatsapp('');
-                    setCoPassword('');
                     setCoOwnerFormOpen(false);
                   } catch (err) {
                     setCoFeedback({
@@ -1042,18 +1038,6 @@ export function OwnerPartnersDashboard({
                       className="w-full min-h-[38px] px-3 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF3EC]"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#3C4639] dark:text-[#CBD5C8] mb-1">
-                      Portal Password (optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={coPassword}
-                      onChange={(e) => setCoPassword(e.target.value)}
-                      placeholder="Min 6 chars (or sign in via Google)"
-                      className="w-full min-h-[38px] px-3 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF3EC]"
-                    />
-                  </div>
                   <div className="flex items-end">
                     <button
                       type="submit"
@@ -1064,6 +1048,9 @@ export function OwnerPartnersDashboard({
                     </button>
                   </div>
                 </div>
+                <p className="text-[11px] text-[#5A6657] dark:text-[#A9B5A6]">
+                  Co-Owners authenticate via Google, Apple ID, or their own verified email &amp; password on the Sign In screen.
+                </p>
               </form>
             )}
 
@@ -1214,7 +1201,6 @@ export function OwnerPartnersDashboard({
                                   setEditCoName(owner.name || '');
                                   setEditCoPhone(owner.phone || '');
                                   setEditCoWhatsapp(owner.whatsapp || '');
-                                  setEditCoPassword('');
                                 }
                               }}
                               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
@@ -1271,10 +1257,8 @@ export function OwnerPartnersDashboard({
                               name: editCoName.trim() || owner.name,
                               phone: editCoPhone.trim(),
                               whatsapp: editCoWhatsapp.trim(),
-                              password: editCoPassword.trim() || undefined,
                             });
                             setEditingCoEmail(null);
-                            setEditCoPassword('');
                             setCoFeedback({
                               type: 'success',
                               text: `Updated details for ${editCoName.trim() || owner.email}.`,
@@ -1330,27 +1314,12 @@ export function OwnerPartnersDashboard({
                               className="w-full min-h-[38px] px-3 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs font-mono text-[#181D17] dark:text-[#EEF2EC]"
                             />
                           </div>
-                          {!owner.isPrimary && (
-                            <div>
-                              <label className="block text-[11px] font-semibold text-[#3C4639] dark:text-[#CBD5C8] mb-1">
-                                New Password (Optional)
-                              </label>
-                              <input
-                                type="text"
-                                value={editCoPassword}
-                                onChange={(e) => setEditCoPassword(e.target.value)}
-                                placeholder="Min 6 chars to change"
-                                className="w-full min-h-[38px] px-3 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF2EC]"
-                              />
-                            </div>
-                          )}
                         </div>
                         <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => {
                               setEditingCoEmail(null);
-                              setEditCoPassword('');
                             }}
                             className="min-h-[36px] px-3.5 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs font-semibold text-[#4C5849] dark:text-[#CBD5C8] cursor-pointer"
                           >

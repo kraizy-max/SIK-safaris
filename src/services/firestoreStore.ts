@@ -5,10 +5,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
@@ -17,14 +19,18 @@ import {
   STARTER_PACKAGE_IDS,
   STARTER_UNAUTHORED_EVENT_IDS,
   STARTER_UNAUTHORED_OFFER_IDS,
+  getOrganizerInitials,
 } from '../safariData';
 import type {
   BusinessPartner,
   CoOwnerProfile,
   ContactDeskConfig,
   ContactInquiry,
+  CurrencyCode,
   DirectChatMessage,
+  EventLikeRecord,
   IncomingEvent,
+  InvitedClientSummary,
   OrganizerTripOffer,
   OwnerPaymentSettings,
   OwnerPricingConfig,
@@ -32,8 +38,12 @@ import type {
   SafariPackage,
   SafariTicket,
   SavedTicketDesign,
+  ScannerDevice,
   SitePayment,
   TicketDesignConfig,
+  TicketGuestEntry,
+  TicketStatus,
+  TicketTier,
   TripBooking,
   TripOrganizer,
   TripReview,
@@ -68,6 +78,49 @@ export interface PublicFirestoreCatalog {
   catalogMeta?: CatalogMetaPayload;
 }
 
+export interface PublicInvitePayload {
+  code: string;
+  organizerId: string;
+  businessName: string;
+  location: string;
+  country: string;
+  logoUrl?: string;
+  initials: string;
+}
+
+export interface PublicPassRecord {
+  id: string;
+  ticketId: string;
+  ticketCode: string;
+  qrToken: string;
+  packageTitle: string;
+  packageType: 'adventure' | 'trip';
+  country: string;
+  departureDate: string;
+  holderName: string;
+  secondaryHolderName?: string;
+  guestsCount: number;
+  guestsList?: TicketGuestEntry[];
+  batchIndex?: number;
+  batchTotal?: number;
+  paymentStatus: 'Paid' | 'Partial' | 'Pending';
+  paymentCurrency?: CurrencyCode;
+  totalAmount?: number;
+  amountPaid?: number;
+  balanceAmount?: number;
+  ticketTier?: TicketTier;
+  status: TicketStatus;
+  designId?: string;
+  usedAt?: string;
+  bookingReference?: string;
+  organizerId?: string;
+  organizerName?: string;
+  organizerInitials?: string;
+  organizerPhone?: string;
+  organizerEmail?: string;
+  organizerLogoUrl?: string;
+}
+
 export interface OwnerFirestoreSnapshot extends PublicFirestoreCatalog {
   accounts: RegisteredAccount[];
   coOwners: CoOwnerProfile[];
@@ -76,6 +129,7 @@ export interface OwnerFirestoreSnapshot extends PublicFirestoreCatalog {
   bookings: TripBooking[];
   payments: SitePayment[];
   tickets: SafariTicket[];
+  scannerDevices: ScannerDevice[];
   inquiries: ContactInquiry[];
   chatMessages: DirectChatMessage[];
   partners: BusinessPartner[];
@@ -1725,6 +1779,719 @@ export async function revokeAdminRoleInFirestore(targetUid: string): Promise<voi
   await safeDeleteDoc('admins', targetUid);
 }
 
+// --- New Helper Collections (Public Invites, Public Passes, Scanner Devices, Organiser Invites) ---
+
+function deserializeScannerDevice(raw: Record<string, unknown>): ScannerDevice {
+  return {
+    id: String(raw.id || ''),
+    name: String(raw.name || 'Gate Scanner'),
+    deviceCode: String(raw.deviceCode || ''),
+    active: Boolean(raw.active),
+    createdAt: String(raw.createdAtIso || new Date().toISOString()),
+    lastUsedAt: typeof raw.lastUsedAt === 'string' ? raw.lastUsedAt : undefined,
+    scanCount: typeof raw.scanCount === 'number' ? raw.scanCount : 0,
+  };
+}
+
+function deserializeOrganizerInvite(raw: Record<string, unknown>): InvitedClientSummary {
+  return {
+    id: String(raw.clientId || raw.id || ''),
+    name: String(raw.name || ''),
+    email: String(raw.email || '').toLowerCase(),
+    phone: typeof raw.phone === 'string' ? raw.phone : undefined,
+    whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp : undefined,
+    inviteCodeUsed: typeof raw.inviteCodeUsed === 'string' ? raw.inviteCodeUsed : undefined,
+    createdAt: String(raw.createdAtIso || new Date().toISOString()),
+    lastSignedInAt: String(raw.lastSignedInAtIso || raw.createdAtIso || new Date().toISOString()),
+  };
+}
+
+export async function syncPublicInviteToFirestore(org: TripOrganizer): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !org.inviteCode || org.status !== 'approved') return;
+  const cleanCode = org.inviteCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) return;
+  const logo = await shrinkImageDataUrlForFirestore(
+    org.logoUrl || org.dashboardDesign?.logoUrl || org.avatarUrl,
+    48_000
+  );
+  await upsertDocWithTimestamps('publicInvites', cleanCode, {
+    code: cleanCode,
+    organizerId: toFirestoreDocId(org.id),
+    businessName: clampStr(org.businessName, 140),
+    location: clampStr(org.location || '', 120),
+    country: clampStr(org.country || 'Uganda', 60),
+    logoUrl: logo || undefined,
+    initials: clampStr(getOrganizerInitials(org.businessName, org.initials), 8),
+  });
+}
+
+export async function deletePublicInviteFromFirestore(inviteCode: string): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !inviteCode) return;
+  const cleanCode = inviteCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) return;
+  await safeDeleteDoc('publicInvites', cleanCode);
+}
+
+export async function lookupPublicInviteInFirestore(
+  code: string
+): Promise<PublicInvitePayload | null> {
+  const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) return null;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'publicInvites', toFirestoreDocId(cleanCode)));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Record<string, unknown>;
+    return {
+      code: String(data.code || cleanCode),
+      organizerId: String(data.organizerId || ''),
+      businessName: String(data.businessName || ''),
+      location: String(data.location || ''),
+      country: String(data.country || 'Uganda'),
+      logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl : undefined,
+      initials: String(data.initials || 'ORG'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function syncPublicPassToFirestore(ticket: SafariTicket): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !ticket.qrToken) return;
+  const safeId = toFirestoreDocId(ticket.qrToken);
+  const logo = await shrinkImageDataUrlForFirestore(ticket.organizerLogoUrl, 48_000);
+  await upsertDocWithTimestamps('publicPasses', safeId, {
+    id: safeId,
+    ticketId: toFirestoreDocId(ticket.id),
+    ticketCode: clampStr(ticket.ticketCode, 40),
+    qrToken: clampStr(ticket.qrToken, 120),
+    packageTitle: clampStr(ticket.packageTitle, 160),
+    packageType: ticket.packageType === 'trip' ? 'trip' : 'adventure',
+    country: clampOptStr(ticket.country, 60) ?? 'Uganda',
+    departureDate: clampStr(ticket.departureDate || '', 30),
+    holderName: clampStr(ticket.holderName, 120),
+    secondaryHolderName: clampOptStr(ticket.secondaryHolderName, 120),
+    guestsCount: Math.max(1, Number(ticket.guestsCount) || 1),
+    guestsList: Array.isArray(ticket.guestsList) ? ticket.guestsList.slice(0, 60) : undefined,
+    batchIndex: typeof ticket.batchIndex === 'number' ? ticket.batchIndex : undefined,
+    batchTotal: typeof ticket.batchTotal === 'number' ? ticket.batchTotal : undefined,
+    paymentStatus: clampStr(ticket.paymentStatus || 'Paid', 40),
+    paymentCurrency: clampOptStr(ticket.paymentCurrency, 10),
+    totalAmount: typeof ticket.totalAmount === 'number' ? ticket.totalAmount : undefined,
+    amountPaid: typeof ticket.amountPaid === 'number' ? ticket.amountPaid : undefined,
+    balanceAmount: typeof ticket.balanceAmount === 'number' ? ticket.balanceAmount : undefined,
+    ticketTier: clampOptStr(ticket.ticketTier, 30),
+    status: ticket.status,
+    designId: clampOptStr(ticket.designId, 80),
+    usedAt: clampOptStr(ticket.usedAt, 64),
+    bookingReference: clampOptStr(ticket.bookingReference, 40),
+    organizerId: clampOptStr(ticket.organizerId ? toFirestoreDocId(ticket.organizerId) : undefined, 128),
+    organizerName: clampOptStr(ticket.organizerName, 140),
+    organizerInitials: clampOptStr(ticket.organizerInitials, 8),
+    organizerPhone: clampOptStr(ticket.organizerPhone, 40),
+    organizerEmail: clampOptStr(ticket.organizerEmail?.toLowerCase(), 160),
+    organizerLogoUrl: logo || undefined,
+  });
+}
+
+export async function deletePublicPassFromFirestore(qrToken: string): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !qrToken) return;
+  await safeDeleteDoc('publicPasses', qrToken);
+}
+
+export async function fetchPublicPassFromFirestore(
+  tokenOrCode: string
+): Promise<PublicPassRecord | null> {
+  const clean = tokenOrCode.trim();
+  if (!clean) return null;
+  const db = getFirestoreDb();
+  const mapPass = (data: Record<string, unknown>): PublicPassRecord => ({
+    id: String(data.id || ''),
+    ticketId: String(data.ticketId || ''),
+    ticketCode: String(data.ticketCode || ''),
+    qrToken: String(data.qrToken || ''),
+    packageTitle: String(data.packageTitle || ''),
+    packageType: data.packageType === 'trip' ? 'trip' : 'adventure',
+    country: String(data.country || 'Uganda'),
+    departureDate: String(data.departureDate || ''),
+    holderName: String(data.holderName || ''),
+    secondaryHolderName:
+      typeof data.secondaryHolderName === 'string' ? data.secondaryHolderName : undefined,
+    guestsCount: typeof data.guestsCount === 'number' ? data.guestsCount : 1,
+    guestsList: Array.isArray(data.guestsList)
+      ? (data.guestsList as TicketGuestEntry[])
+      : undefined,
+    batchIndex: typeof data.batchIndex === 'number' ? data.batchIndex : undefined,
+    batchTotal: typeof data.batchTotal === 'number' ? data.batchTotal : undefined,
+    paymentStatus: (data.paymentStatus as PublicPassRecord['paymentStatus']) || 'Paid',
+    paymentCurrency:
+      typeof data.paymentCurrency === 'string'
+        ? (data.paymentCurrency as CurrencyCode)
+        : undefined,
+    totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : undefined,
+    amountPaid: typeof data.amountPaid === 'number' ? data.amountPaid : undefined,
+    balanceAmount: typeof data.balanceAmount === 'number' ? data.balanceAmount : undefined,
+    ticketTier:
+      typeof data.ticketTier === 'string' ? (data.ticketTier as TicketTier) : undefined,
+    status:
+      data.status === 'used' || data.status === 'revoked' ? data.status : 'approved',
+    designId: typeof data.designId === 'string' ? data.designId : undefined,
+    usedAt: typeof data.usedAt === 'string' ? data.usedAt : undefined,
+    bookingReference:
+      typeof data.bookingReference === 'string' ? data.bookingReference : undefined,
+    organizerId: typeof data.organizerId === 'string' ? data.organizerId : undefined,
+    organizerName: typeof data.organizerName === 'string' ? data.organizerName : undefined,
+    organizerInitials:
+      typeof data.organizerInitials === 'string' ? data.organizerInitials : undefined,
+    organizerPhone: typeof data.organizerPhone === 'string' ? data.organizerPhone : undefined,
+    organizerEmail: typeof data.organizerEmail === 'string' ? data.organizerEmail : undefined,
+    organizerLogoUrl:
+      typeof data.organizerLogoUrl === 'string' ? data.organizerLogoUrl : undefined,
+  });
+
+  try {
+    const directSnap = await getDoc(doc(db, 'publicPasses', toFirestoreDocId(clean)));
+    if (directSnap.exists()) {
+      return mapPass(directSnap.data() as Record<string, unknown>);
+    }
+    const upper = clean.toUpperCase();
+    const byCodeSnap = await getDocs(
+      query(collection(db, 'publicPasses'), where('ticketCode', '==', upper), limit(1))
+    );
+    if (!byCodeSnap.empty) {
+      return mapPass(byCodeSnap.docs[0].data() as Record<string, unknown>);
+    }
+  } catch {
+    // Pass lookup failed or not found
+  }
+  return null;
+}
+
+export async function syncScannerDeviceToFirestore(device: ScannerDevice): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  const safeId = toFirestoreDocId(device.id);
+  const now = new Date().toISOString();
+  await upsertDocWithTimestamps('scannerDevices', safeId, {
+    id: safeId,
+    name: clampStr(device.name, 120),
+    deviceCode: clampStr(device.deviceCode, 40),
+    active: Boolean(device.active),
+    scanCount: Math.max(0, Number(device.scanCount) || 0),
+    lastUsedAt: clampOptStr(device.lastUsedAt, 64),
+    createdAtIso: clampStr(device.createdAt || now, 64),
+  });
+}
+
+export async function deleteScannerDeviceFromFirestore(deviceId: string): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  await safeDeleteDoc('scannerDevices', deviceId);
+}
+
+export async function fetchScannerDevicesFromFirestore(): Promise<ScannerDevice[]> {
+  return readCollectionDocs('scannerDevices', deserializeScannerDevice);
+}
+
+export async function syncOrganizerInviteToFirestore(
+  organizerId: string,
+  account: RegisteredAccount
+): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !organizerId || !account.inviteCodeUsed) return;
+  const cleanCode = account.inviteCodeUsed.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) return;
+  const safeOrgId = toFirestoreDocId(organizerId);
+  const safeClientId = toFirestoreDocId(account.id);
+  const docId = toFirestoreDocId(`${safeOrgId}_${safeClientId}`);
+  const now = new Date().toISOString();
+  await upsertDocWithTimestamps('organizerInvites', docId, {
+    id: docId,
+    organizerId: safeOrgId,
+    clientId: safeClientId,
+    name: clampStr(account.name, 120),
+    email: clampStr(account.email.toLowerCase(), 160),
+    phone: clampOptStr(account.phone, 40),
+    whatsapp: clampOptStr(account.whatsapp, 40),
+    inviteCodeUsed: cleanCode,
+    createdAtIso: clampStr(account.createdAt || now, 64),
+    lastSignedInAtIso: clampStr(account.lastSignedInAt || now, 64),
+  });
+}
+
+export async function deleteOrganizerInviteFromFirestore(
+  organizerId: string,
+  clientId: string
+): Promise<void> {
+  if (!isFirebaseVerifiedUser() || !organizerId || !clientId) return;
+  const docId = toFirestoreDocId(`${toFirestoreDocId(organizerId)}_${toFirestoreDocId(clientId)}`);
+  await safeDeleteDoc('organizerInvites', docId);
+}
+
+export async function updateBookingFieldsInFirestore(
+  bookingId: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  const db = getFirestoreDb();
+  const safeId = toFirestoreDocId(bookingId);
+  try {
+    await updateDoc(doc(db, 'bookings', safeId), {
+      ...stripUndefined(fields),
+      updatedAt: serverTimestamp(),
+    });
+    cloudDocFingerprintCache.delete(`bookings/${safeId}`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `bookings/${safeId}`);
+  }
+}
+
+export async function updateInquiryReadInFirestore(
+  inquiryId: string,
+  read = true
+): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  const db = getFirestoreDb();
+  const safeId = toFirestoreDocId(inquiryId);
+  try {
+    await updateDoc(doc(db, 'inquiries', safeId), {
+      read,
+      updatedAt: serverTimestamp(),
+    });
+    cloudDocFingerprintCache.delete(`inquiries/${safeId}`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `inquiries/${safeId}`);
+  }
+}
+
+export async function updateChatReadInFirestore(
+  messageId: string,
+  field: 'readByOwner' | 'readByClient'
+): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  const db = getFirestoreDb();
+  const safeId = toFirestoreDocId(messageId);
+  try {
+    await updateDoc(doc(db, 'chatMessages', safeId), {
+      [field]: true,
+      updatedAt: serverTimestamp(),
+    });
+    cloudDocFingerprintCache.delete(`chatMessages/${safeId}`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `chatMessages/${safeId}`);
+  }
+}
+
+export async function updateEventLikesCountInFirestore(
+  eventId: string,
+  likesCount: number
+): Promise<void> {
+  if (!isFirebaseVerifiedUser()) return;
+  const db = getFirestoreDb();
+  const safeId = toFirestoreDocId(eventId);
+  try {
+    await updateDoc(doc(db, 'incomingEvents', safeId), {
+      likesCount: Math.max(0, Math.round(likesCount)),
+      updatedAt: serverTimestamp(),
+    });
+    cloudDocFingerprintCache.delete(`incomingEvents/${safeId}`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `incomingEvents/${safeId}`);
+  }
+}
+
+// --- Scoped Identity & Snapshot Queries ---
+
+export async function fetchAdminGrantExistsInFirestore(uid: string): Promise<boolean> {
+  if (!uid) return false;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'admins', toFirestoreDocId(uid)));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchCoOwnerByEmailInFirestore(
+  email: string
+): Promise<{ profile: CoOwnerProfile; uid?: string } | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const db = getFirestoreDb();
+  try {
+    const direct = await getDoc(doc(db, 'coOwners', toFirestoreDocId(`co_${cleanEmail}`)));
+    if (direct.exists()) {
+      const data = direct.data() as Record<string, unknown>;
+      return {
+        profile: deserializeCoOwner(data),
+        uid: typeof data.uid === 'string' && data.uid.trim() ? data.uid.trim() : undefined,
+      };
+    }
+    const qSnap = await getDocs(
+      query(collection(db, 'coOwners'), where('email', '==', cleanEmail), limit(1))
+    );
+    if (!qSnap.empty) {
+      const data = qSnap.docs[0].data() as Record<string, unknown>;
+      return {
+        profile: deserializeCoOwner(data),
+        uid: typeof data.uid === 'string' && data.uid.trim() ? data.uid.trim() : undefined,
+      };
+    }
+  } catch {
+    // Ignore permission denied if not co-owner
+  }
+  return null;
+}
+
+export async function fetchOrganizerByEmailInFirestore(
+  email: string
+): Promise<TripOrganizer | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const db = getFirestoreDb();
+  try {
+    const qSnap = await getDocs(
+      query(collection(db, 'organizers'), where('email', '==', cleanEmail), limit(1))
+    );
+    if (!qSnap.empty) {
+      const data = qSnap.docs[0].data() as Record<string, unknown>;
+      return deserializeOrganizer(data);
+    }
+  } catch {
+    // Ignore if not readable
+  }
+  return null;
+}
+
+export async function fetchOrganizerByIdInFirestore(
+  orgId: string
+): Promise<TripOrganizer | null> {
+  if (!orgId) return null;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'organizers', toFirestoreDocId(orgId)));
+    if (!snap.exists()) return null;
+    return deserializeOrganizer(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchClientByUidOrEmailInFirestore(
+  uid: string,
+  email: string
+): Promise<RegisteredAccount | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  const db = getFirestoreDb();
+  try {
+    if (cleanEmail) {
+      const direct = await getDoc(doc(db, 'clients', toFirestoreDocId(`acc_${cleanEmail}`)));
+      if (direct.exists()) {
+        return deserializeClient(direct.data() as Record<string, unknown>);
+      }
+    }
+    if (uid) {
+      const qSnap = await getDocs(
+        query(collection(db, 'clients'), where('uid', '==', uid), limit(1))
+      );
+      if (!qSnap.empty) {
+        return deserializeClient(qSnap.docs[0].data() as Record<string, unknown>);
+      }
+    }
+  } catch {
+    // Ignore missing/unreadable doc
+  }
+  return null;
+}
+
+export async function fetchBookingByIdInFirestore(
+  bookingId: string
+): Promise<TripBooking | null> {
+  if (!bookingId) return null;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'bookings', toFirestoreDocId(bookingId)));
+    if (!snap.exists()) return null;
+    return deserializeBooking(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPaymentByIdInFirestore(
+  paymentId: string
+): Promise<SitePayment | null> {
+  if (!paymentId) return null;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'payments', toFirestoreDocId(paymentId)));
+    if (!snap.exists()) return null;
+    return deserializePayment(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchTicketByIdInFirestore(
+  ticketId: string
+): Promise<SafariTicket | null> {
+  if (!ticketId) return null;
+  const db = getFirestoreDb();
+  try {
+    const snap = await getDoc(doc(db, 'tickets', toFirestoreDocId(ticketId)));
+    if (!snap.exists()) return null;
+    return deserializeTicket(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function findTicketForVerificationInFirestore(
+  qrPayload: string,
+  organizerId?: string
+): Promise<SafariTicket | null> {
+  const raw = qrPayload.trim();
+  if (!raw) return null;
+  const db = getFirestoreDb();
+
+  let extractedToken = raw;
+  try {
+    const parsedUrl = new URL(raw);
+    const paramToken = parsedUrl.searchParams.get('pass')?.trim();
+    if (paramToken) extractedToken = paramToken;
+  } catch {
+    // Not a URL; use raw string or suffix match
+  }
+
+  const colRef = collection(db, 'tickets');
+  const tryQueries = async (baseConstraints: ReturnType<typeof where>[]) => {
+    try {
+      const snap = await getDocs(query(colRef, ...baseConstraints, limit(1)));
+      if (!snap.empty) {
+        return deserializeTicket(snap.docs[0].data() as Record<string, unknown>);
+      }
+    } catch {
+      // Try next pattern
+    }
+    return null;
+  };
+
+  const scopeConstraints = organizerId
+    ? [where('organizerId', '==', toFirestoreDocId(organizerId))]
+    : [];
+
+  // 1. Exact qrToken match
+  const byToken = await tryQueries([...scopeConstraints, where('qrToken', '==', extractedToken)]);
+  if (byToken) return byToken;
+
+  // 2. Exact ticketCode match (case-normalized)
+  const upperCode = extractedToken.toUpperCase();
+  const byCode = await tryQueries([...scopeConstraints, where('ticketCode', '==', upperCode)]);
+  if (byCode) return byCode;
+
+  // 3. Fallback scan of accessible tickets (matches suffix like "4F92-8810" or partial code)
+  try {
+    const allSnap = await getDocs(
+      scopeConstraints.length > 0 ? query(colRef, ...scopeConstraints, limit(250)) : query(colRef, limit(250))
+    );
+    const cleanSuffix = upperCode.replace(/[^A-Z0-9]/g, '');
+    for (const d of allSnap.docs) {
+      const tkt = deserializeTicket(d.data() as Record<string, unknown>);
+      if (
+        tkt.qrToken === extractedToken ||
+        tkt.ticketCode.toUpperCase() === upperCode ||
+        (cleanSuffix.length >= 6 &&
+          tkt.ticketCode.toUpperCase().replace(/[^A-Z0-9]/g, '').endsWith(cleanSuffix))
+      ) {
+        return tkt;
+      }
+    }
+  } catch {
+    // Ignore permission error
+  }
+  return null;
+}
+
+export async function fetchEventLikesInfoInFirestore(
+  eventId: string,
+  currentUid: string | null,
+  isOwnerRole: boolean
+): Promise<{ likedByMe: boolean; likes: EventLikeRecord[] }> {
+  const db = getFirestoreDb();
+  const safeEventId = toFirestoreDocId(eventId);
+  let likedByMe = false;
+  const likes: EventLikeRecord[] = [];
+  if (isOwnerRole) {
+    try {
+      const snap = await getDocs(collection(db, `incomingEvents/${safeEventId}/likes`));
+      for (const d of snap.docs) {
+        const data = d.data() as Record<string, unknown>;
+        if (currentUid && data.uid === currentUid) likedByMe = true;
+        likes.push({
+          email: String(data.email || ''),
+          name: String(data.name || ''),
+          phone: typeof data.phone === 'string' ? data.phone : undefined,
+          whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : undefined,
+          avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : undefined,
+          likedAt: String(data.likedAtIso || new Date().toISOString()),
+        });
+      }
+    } catch {
+      // Ignore permission fallback
+    }
+    return { likedByMe, likes };
+  }
+
+  if (currentUid) {
+    try {
+      const myLikeSnap = await getDoc(
+        doc(db, `incomingEvents/${safeEventId}/likes`, toFirestoreDocId(currentUid))
+      );
+      likedByMe = myLikeSnap.exists();
+    } catch {
+      // Not liked or unreadable
+    }
+  }
+  return { likedByMe, likes: [] };
+}
+
+export async function fetchOrganizerSnapshotFromFirestore(org: TripOrganizer): Promise<{
+  organizer: TripOrganizer;
+  offers: OrganizerTripOffer[];
+  incomingEvents: IncomingEvent[];
+  bookings: TripBooking[];
+  tickets: SafariTicket[];
+  invitedClients: InvitedClientSummary[];
+  chatMessages: DirectChatMessage[];
+  reviews: TripReview[];
+  payments: SitePayment[];
+}> {
+  const db = getFirestoreDb();
+  const safeOrgId = toFirestoreDocId(org.id);
+  const cleanEmail = org.email.trim().toLowerCase();
+
+  const readScoped = async <T>(
+    qRef: ReturnType<typeof query>,
+    mapper: (raw: Record<string, unknown>) => T
+  ): Promise<T[]> => {
+    try {
+      const snap = await getDocs(qRef);
+      return snap.docs.map((d) => mapper(d.data() as Record<string, unknown>));
+    } catch {
+      return [];
+    }
+  };
+
+  const [offers, events, bookings, tickets, invitedClients, chatsByEmail, reviews, orgPayments] =
+    await Promise.all([
+      readScoped(
+        query(collection(db, 'organizerOffers'), where('organizerId', '==', safeOrgId), limit(200)),
+        deserializeOrganizerOffer
+      ),
+      readScoped(
+        query(collection(db, 'incomingEvents'), where('organizerId', '==', safeOrgId), limit(200)),
+        deserializeIncomingEvent
+      ),
+      readScoped(
+        query(collection(db, 'bookings'), where('organizerId', '==', safeOrgId), limit(250)),
+        deserializeBooking
+      ),
+      readScoped(
+        query(collection(db, 'tickets'), where('organizerId', '==', safeOrgId), limit(250)),
+        deserializeTicket
+      ),
+      readScoped(
+        query(collection(db, 'organizerInvites'), where('organizerId', '==', safeOrgId), limit(250)),
+        deserializeOrganizerInvite
+      ),
+      readScoped(
+        query(collection(db, 'chatMessages'), where('clientEmail', '==', cleanEmail), limit(250)),
+        deserializeChatMessage
+      ),
+      readScoped(
+        query(collection(db, 'reviews'), where('organizerId', '==', safeOrgId), limit(200)),
+        deserializeReview
+      ),
+      readScoped(
+        query(collection(db, 'payments'), where('organizerId', '==', safeOrgId), limit(250)),
+        deserializePayment
+      ),
+    ]);
+
+  return {
+    organizer: org,
+    offers,
+    incomingEvents: events,
+    bookings,
+    tickets,
+    invitedClients,
+    chatMessages: chatsByEmail.sort(
+      (a, b) => (Date.parse(a.sentAt) || 0) - (Date.parse(b.sentAt) || 0)
+    ),
+    reviews,
+    payments: orgPayments,
+  };
+}
+
+export async function fetchClientSnapshotFromFirestore(
+  uid: string,
+  email: string
+): Promise<{
+  bookings: TripBooking[];
+  tickets: SafariTicket[];
+  payments: SitePayment[];
+  chatMessages: DirectChatMessage[];
+  organizerOffers: OrganizerTripOffer[];
+}> {
+  const db = getFirestoreDb();
+  const cleanEmail = email.trim().toLowerCase();
+
+  const readScoped = async <T>(
+    qRef: ReturnType<typeof query>,
+    mapper: (raw: Record<string, unknown>) => T
+  ): Promise<T[]> => {
+    try {
+      const snap = await getDocs(qRef);
+      return snap.docs.map((d) => mapper(d.data() as Record<string, unknown>));
+    } catch {
+      return [];
+    }
+  };
+
+  const [bookings, tickets, payments, chatMessages, offers] = await Promise.all([
+    readScoped(
+      query(collection(db, 'bookings'), where('uid', '==', uid), limit(200)),
+      deserializeBooking
+    ),
+    readScoped(
+      query(collection(db, 'tickets'), where('holderEmail', '==', cleanEmail), limit(200)),
+      deserializeTicket
+    ),
+    readScoped(
+      query(collection(db, 'payments'), where('uid', '==', uid), limit(200)),
+      deserializePayment
+    ),
+    readScoped(
+      query(collection(db, 'chatMessages'), where('clientEmail', '==', cleanEmail), limit(250)),
+      deserializeChatMessage
+    ),
+    readScoped(
+      query(collection(db, 'organizerOffers'), limit(250)),
+      deserializeOrganizerOffer
+    ),
+  ]);
+
+  return {
+    bookings,
+    tickets,
+    payments,
+    chatMessages: chatMessages.sort(
+      (a, b) => (Date.parse(a.sentAt) || 0) - (Date.parse(b.sentAt) || 0)
+    ),
+    organizerOffers: offers.filter(
+      (o) => o.active !== false && (!o.organizerId || o.approvalStatus === 'approved')
+    ),
+  };
+}
+
 // --- Owner Full Cloud Snapshot Read & Bidirectional Push ---
 
 export async function fetchOwnerSnapshotFromFirestore(): Promise<OwnerFirestoreSnapshot> {
@@ -1736,6 +2503,7 @@ export async function fetchOwnerSnapshotFromFirestore(): Promise<OwnerFirestoreS
     bookings,
     payments,
     tickets,
+    scannerDevices,
     inquiries,
     chatMessages,
     partners,
@@ -1754,6 +2522,7 @@ export async function fetchOwnerSnapshotFromFirestore(): Promise<OwnerFirestoreS
     readCollectionDocs('bookings', deserializeBooking),
     readCollectionDocs('payments', deserializePayment),
     readCollectionDocs('tickets', deserializeTicket),
+    readCollectionDocs('scannerDevices', deserializeScannerDevice),
     readCollectionDocs('inquiries', deserializeInquiry),
     readCollectionDocs('chatMessages', deserializeChatMessage),
     readCollectionDocs('partners', deserializePartner),
@@ -1777,6 +2546,7 @@ export async function fetchOwnerSnapshotFromFirestore(): Promise<OwnerFirestoreS
     bookings,
     payments,
     tickets,
+    scannerDevices,
     inquiries,
     chatMessages,
     partners,

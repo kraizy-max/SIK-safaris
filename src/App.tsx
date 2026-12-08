@@ -41,7 +41,6 @@ import {
   isOwnerEmail,
 } from './safariData';
 import {
-  COOKIE_SESSION_SENTINEL,
   type CatalogMetaResponse,
   type InviteEventWithSpots,
   type InviteLookupResponse,
@@ -81,7 +80,6 @@ import {
   fetchOwnerDataApi,
   fetchPublicTicketPassApi,
   forgotPasswordApi,
-  generateClientResetCodeApi,
   generateMyOrganizerTicketsApi,
   generateTicketsApi,
   googleSignInApi,
@@ -99,7 +97,6 @@ import {
   removeCoOwnerApi,
   reportOrganizerViolationApi,
   requestAdventureConnectionApi,
-  resetPasswordApi,
   rotateScannerDeviceKeyApi,
   saveIncomingEventApi,
   saveMyOrganizerEventApi,
@@ -122,7 +119,6 @@ import {
   signUpApi,
   submitInquiryApi,
   submitReviewApi,
-  syncOwnerSnapshotApi,
   toggleEventLikeApi,
   unlockClientAccountApi,
   updateCoOwnerApi,
@@ -132,7 +128,6 @@ import {
   updateProfileApi,
   updateScannerDeviceApi,
   updateTicketStatusApi,
-  verifyGatewayPaymentApi,
   verifyMyOrganizerTicketQrApi,
 } from './services/api';
 import {
@@ -152,7 +147,6 @@ import {
   fetchPublicCatalogFromFirestore,
   grantAdminRoleInFirestore,
   isFirestoreWriteCooldownActive,
-  pushOwnerSnapshotToFirestore,
   revokeAdminRoleInFirestore,
   saveSiteConfigDocToFirestore,
   searchOrganiserTripsInFirestore,
@@ -178,6 +172,7 @@ import {
   signInWithApplePopup,
   signInWithGooglePopup,
   signOutFirebaseAuth,
+  subscribeFirebaseAuthState,
 } from './utils/firebaseAuth';
 import {
   BusinessPartner,
@@ -708,7 +703,10 @@ export default function App() {
       cloudSyncInFlightRef.current = true;
       lastAutoCloudSyncAtRef.current = nowMs;
       try {
-        const cloudSnap = await fetchOwnerSnapshotFromFirestore();
+        const [cloudSnap, ownerData] = await Promise.all([
+          fetchOwnerSnapshotFromFirestore(),
+          fetchOwnerDataApi(token).catch(() => null),
+        ]);
         if (!cloudSnap || typeof cloudSnap !== 'object') {
           return false;
         }
@@ -716,70 +714,116 @@ export default function App() {
         if (cloudSnap.coOwnerUids) {
           coOwnerUidsRef.current = { ...coOwnerUidsRef.current, ...cloudSnap.coOwnerUids };
         }
-        const synced = await syncOwnerSnapshotApi(token, {
-          accounts: Array.isArray(cloudSnap.accounts) ? cloudSnap.accounts : [],
-          coOwners: Array.isArray(cloudSnap.coOwners) ? cloudSnap.coOwners : [],
-          organizers: Array.isArray(cloudSnap.organizers) ? cloudSnap.organizers : [],
-          incomingEvents: Array.isArray(cloudSnap.incomingEvents) ? cloudSnap.incomingEvents : [],
-          packages: rawCloudPackages,
-          organizerOffers: Array.isArray(cloudSnap.organizerOffers) ? cloudSnap.organizerOffers : [],
-          bookings: Array.isArray(cloudSnap.bookings) ? cloudSnap.bookings : [],
-          payments: Array.isArray(cloudSnap.payments) ? cloudSnap.payments : [],
-          tickets: Array.isArray(cloudSnap.tickets) ? cloudSnap.tickets : [],
-          inquiries: Array.isArray(cloudSnap.inquiries) ? cloudSnap.inquiries : [],
-          chatMessages: Array.isArray(cloudSnap.chatMessages) ? cloudSnap.chatMessages : [],
-          reviews: Array.isArray(cloudSnap.reviews) ? cloudSnap.reviews : [],
-          partners: Array.isArray(cloudSnap.partners) ? cloudSnap.partners : [],
-          pricingConfig: cloudSnap.pricingConfig,
-          paymentSettings: cloudSnap.paymentSettings,
-          ticketDesign: cloudSnap.ticketDesign,
-          savedTicketDesigns: cloudSnap.savedTicketDesigns,
-          catalogMeta: cloudSnap.catalogMeta,
-        });
-        if (!synced || typeof synced !== 'object') {
-          return false;
+
+        if (cloudSnap.catalogMeta && typeof cloudSnap.catalogMeta === 'object') {
+          catalogMetaRef.current = {
+            deletedEventIds: cloudSnap.catalogMeta.deletedEventIds ?? [],
+            deletedPackageIds: cloudSnap.catalogMeta.deletedPackageIds ?? [],
+            deletedOfferIds: cloudSnap.catalogMeta.deletedOfferIds ?? [],
+            deletedOrganizerIds: cloudSnap.catalogMeta.deletedOrganizerIds ?? [],
+            deletedClientIds: cloudSnap.catalogMeta.deletedClientIds ?? [],
+          };
         }
 
-        if (synced.catalogMeta && typeof synced.catalogMeta === 'object') {
-          catalogMetaRef.current = synced.catalogMeta;
-        }
-        if (Array.isArray(synced.accounts)) setAccounts(synced.accounts);
-        if (Array.isArray(synced.bookings)) setBookings(synced.bookings);
-        if (Array.isArray(synced.inquiries)) setInquiries(synced.inquiries);
-        if (Array.isArray(synced.chatMessages)) setChatMessages(synced.chatMessages);
-        if (Array.isArray(synced.tickets)) setTickets(synced.tickets);
-        if (Array.isArray(synced.scannerDevices)) setScannerDevices(synced.scannerDevices);
-        const syncedPackages =
-          Array.isArray(synced.packages) && synced.packages.length > 0
-            ? synced.packages
-            : rawCloudPackages.length > 0
-              ? rawCloudPackages
-              : SAFARI_PACKAGES;
+        const nextAccounts = Array.isArray(ownerData?.accounts)
+          ? ownerData.accounts
+          : Array.isArray(cloudSnap.accounts)
+            ? cloudSnap.accounts
+            : [];
+        const nextBookings = Array.isArray(ownerData?.bookings)
+          ? ownerData.bookings
+          : Array.isArray(cloudSnap.bookings)
+            ? cloudSnap.bookings
+            : [];
+        const nextInquiries = Array.isArray(ownerData?.inquiries)
+          ? ownerData.inquiries
+          : Array.isArray(cloudSnap.inquiries)
+            ? cloudSnap.inquiries
+            : [];
+        const nextChats = Array.isArray(ownerData?.chatMessages)
+          ? ownerData.chatMessages
+          : Array.isArray(cloudSnap.chatMessages)
+            ? cloudSnap.chatMessages
+            : [];
+        const nextTickets = Array.isArray(ownerData?.tickets)
+          ? ownerData.tickets
+          : Array.isArray(cloudSnap.tickets)
+            ? cloudSnap.tickets
+            : [];
+        const nextScannerDevices = Array.isArray(ownerData?.scannerDevices)
+          ? ownerData.scannerDevices
+          : [];
+        const nextIncomingEvents = Array.isArray(ownerData?.incomingEvents)
+          ? ownerData.incomingEvents
+          : Array.isArray(cloudSnap.incomingEvents)
+            ? cloudSnap.incomingEvents
+            : [];
+        const nextCoOwners = Array.isArray(ownerData?.coOwners)
+          ? ownerData.coOwners
+          : Array.isArray(cloudSnap.coOwners)
+            ? cloudSnap.coOwners
+            : [];
+        const nextOrganizers = Array.isArray(ownerData?.organizers)
+          ? ownerData.organizers
+          : Array.isArray(cloudSnap.organizers)
+            ? cloudSnap.organizers
+            : [];
+        const nextPartners = Array.isArray(ownerData?.partners)
+          ? ownerData.partners
+          : Array.isArray(cloudSnap.partners)
+            ? cloudSnap.partners
+            : [];
+        const nextOffers = Array.isArray(ownerData?.organizerOffers)
+          ? ownerData.organizerOffers
+          : Array.isArray(cloudSnap.organizerOffers)
+            ? cloudSnap.organizerOffers
+            : [];
+        const nextReviews = Array.isArray(ownerData?.reviews)
+          ? ownerData.reviews
+          : Array.isArray(cloudSnap.reviews)
+            ? cloudSnap.reviews
+            : [];
+        const nextPayments = Array.isArray(ownerData?.payments)
+          ? ownerData.payments
+          : Array.isArray(cloudSnap.payments)
+            ? cloudSnap.payments
+            : [];
+
+        setAccounts(nextAccounts);
+        setBookings(nextBookings);
+        setInquiries(nextInquiries);
+        setChatMessages(nextChats);
+        setTickets(nextTickets);
+        setScannerDevices(nextScannerDevices);
         setPackages((prev) =>
-          syncedPackages.length > 0 ? syncedPackages : prev.length > 0 ? prev : SAFARI_PACKAGES
+          rawCloudPackages.length > 0 ? rawCloudPackages : prev.length > 0 ? prev : SAFARI_PACKAGES
         );
-        if (synced.pricingConfig && typeof synced.pricingConfig === 'object') {
-          setPricingConfig(synced.pricingConfig);
+        if (cloudSnap.pricingConfig && typeof cloudSnap.pricingConfig === 'object') {
+          setPricingConfig(cloudSnap.pricingConfig);
         }
-        if (synced.ticketDesign && typeof synced.ticketDesign === 'object') {
-          setTicketDesign(synced.ticketDesign);
+        const resolvedTicketDesign = ownerData?.ticketDesign ?? cloudSnap.ticketDesign;
+        if (resolvedTicketDesign && typeof resolvedTicketDesign === 'object') {
+          setTicketDesign(resolvedTicketDesign);
         }
-        if (Array.isArray(synced.savedTicketDesigns)) {
-          setSavedTicketDesigns(synced.savedTicketDesigns);
+        const resolvedSavedDesigns = ownerData?.savedTicketDesigns ?? cloudSnap.savedTicketDesigns;
+        if (Array.isArray(resolvedSavedDesigns)) {
+          setSavedTicketDesigns(resolvedSavedDesigns);
         }
-        if (Array.isArray(synced.incomingEvents)) setIncomingEvents(synced.incomingEvents);
-        if (Array.isArray(synced.coOwners)) setCoOwners(synced.coOwners);
-        if (Array.isArray(synced.organizers)) setOrganizers(synced.organizers);
-        if (Array.isArray(synced.partners)) setPartners(synced.partners);
-        if (Array.isArray(synced.organizerOffers)) setOrganizerOffers(synced.organizerOffers);
-        if (Array.isArray(synced.offerAnnouncements)) setOfferAnnouncements(synced.offerAnnouncements);
-        if (Array.isArray(synced.reviews)) setReviews(synced.reviews);
-        if (Array.isArray(synced.payments)) setPayments(synced.payments);
-        if (synced.paymentSettings && typeof synced.paymentSettings === 'object') {
-          setPaymentSettings(synced.paymentSettings);
+        setIncomingEvents(nextIncomingEvents);
+        setCoOwners(nextCoOwners);
+        setOrganizers(nextOrganizers);
+        setPartners(nextPartners);
+        setOrganizerOffers(nextOffers);
+        if (Array.isArray(ownerData?.offerAnnouncements)) {
+          setOfferAnnouncements(ownerData.offerAnnouncements);
+        }
+        setReviews(nextReviews);
+        setPayments(nextPayments);
+        const resolvedPaySettings = ownerData?.paymentSettings ?? cloudSnap.paymentSettings;
+        if (resolvedPaySettings && typeof resolvedPaySettings === 'object') {
+          setPaymentSettings(resolvedPaySettings);
         }
 
-        const nextCoOwners = synced.coOwners ?? [];
         if (fbUser?.email && isOwnerEmail(fbUser.email) && !isFirestoreWriteCooldownActive()) {
           for (const co of nextCoOwners) {
             const knownUid = coOwnerUidsRef.current[co.email.toLowerCase()];
@@ -790,179 +834,6 @@ export default function App() {
               });
             }
           }
-        }
-
-        const stableSig = (val: unknown): string => {
-          if (val === undefined || val === null) return '';
-          if (Array.isArray(val)) return `[${val.map(stableSig).join(',')}]`;
-          if (typeof val === 'object') {
-            const entries = Object.keys(val as Record<string, unknown>)
-              .sort()
-              .filter((k) => (val as Record<string, unknown>)[k] !== undefined)
-              .map((k) => `${JSON.stringify(k)}:${stableSig((val as Record<string, unknown>)[k])}`);
-            return `{${entries.join(',')}}`;
-          }
-          return JSON.stringify(val);
-        };
-
-        const diffByKey = <T,>(
-          localList: T[],
-          cloudList: T[],
-          getKey: (item: T) => string,
-          normalize: (item: T) => unknown = (item) => item
-        ): T[] => {
-          const cloudMap = new Map<string, string>();
-          for (const item of cloudList) {
-            cloudMap.set(getKey(item), stableSig(normalize(item)));
-          }
-          return localList.filter((item) => {
-            const existingSig = cloudMap.get(getKey(item));
-            return existingSig === undefined || existingSig !== stableSig(normalize(item));
-          });
-        };
-
-        const diffAccounts = diffByKey(
-          synced.accounts,
-          cloudSnap.accounts,
-          (a) => toFirestoreDocId(a.id),
-          (a) => ({
-            ...a,
-            avatarUrl: a.avatarUrl && a.avatarUrl.length <= 48_000 ? a.avatarUrl : '',
-          })
-        );
-        const diffCoOwners = diffByKey(
-          nextCoOwners,
-          cloudSnap.coOwners,
-          (c) => c.email.toLowerCase(),
-          ({ isCurrentUser: _cur, ...rest }) => ({
-            ...rest,
-            avatarUrl: rest.avatarUrl && rest.avatarUrl.length <= 48_000 ? rest.avatarUrl : '',
-          })
-        );
-        const diffOrganizers = diffByKey(
-          synced.organizers ?? [],
-          cloudSnap.organizers,
-          (o) => toFirestoreDocId(o.id)
-        );
-        const diffIncomingEvents = diffByKey(
-          synced.incomingEvents ?? [],
-          cloudSnap.incomingEvents,
-          (e) => toFirestoreDocId(e.id)
-        );
-        const diffPackages = diffByKey(
-          syncedPackages,
-          rawCloudPackages,
-          (p) => toFirestoreDocId(p.id)
-        );
-        const diffOffers = diffByKey(
-          synced.organizerOffers ?? [],
-          cloudSnap.organizerOffers,
-          (o) => toFirestoreDocId(o.id)
-        );
-        const diffBookings = diffByKey(
-          synced.bookings,
-          cloudSnap.bookings,
-          (b) => toFirestoreDocId(b.id)
-        );
-        const diffPayments = diffByKey(
-          synced.payments ?? [],
-          cloudSnap.payments,
-          (p) => toFirestoreDocId(p.id)
-        );
-        const diffTickets = diffByKey(
-          synced.tickets,
-          cloudSnap.tickets,
-          (t) => toFirestoreDocId(t.id)
-        );
-        const diffInquiries = diffByKey(
-          synced.inquiries,
-          cloudSnap.inquiries,
-          (i) => toFirestoreDocId(i.id)
-        );
-        const diffChats = diffByKey(
-          synced.chatMessages,
-          cloudSnap.chatMessages,
-          (m) => toFirestoreDocId(m.id)
-        );
-        const diffReviews = diffByKey(
-          synced.reviews ?? [],
-          cloudSnap.reviews,
-          (r) => toFirestoreDocId(r.id)
-        );
-        const diffPartners = diffByKey(
-          synced.partners ?? [],
-          cloudSnap.partners,
-          (p) => toFirestoreDocId(p.id)
-        );
-
-        const nextMetaPayload: CatalogMetaPayload = {
-          deletedEventIds: synced.catalogMeta?.deletedEventIds ?? [],
-          deletedPackageIds: synced.catalogMeta?.deletedPackageIds ?? [],
-          deletedOfferIds: synced.catalogMeta?.deletedOfferIds ?? [],
-          deletedOrganizerIds: synced.catalogMeta?.deletedOrganizerIds ?? [],
-          deletedClientIds: synced.catalogMeta?.deletedClientIds ?? [],
-          coOwnerEmails: nextCoOwners.map((c) => c.email.toLowerCase()),
-          updatedAtIso: cloudSnap.catalogMeta?.updatedAtIso ?? new Date().toISOString(),
-        };
-
-        const pricingChanged =
-          Boolean(synced.pricingConfig) &&
-          stableSig(synced.pricingConfig) !== stableSig(cloudSnap.pricingConfig);
-        const paymentSettingsChanged =
-          Boolean(synced.paymentSettings) &&
-          stableSig(synced.paymentSettings) !== stableSig(cloudSnap.paymentSettings);
-        const ticketDesignChanged =
-          Boolean(synced.ticketDesign) &&
-          stableSig(synced.ticketDesign) !== stableSig(cloudSnap.ticketDesign);
-        const savedTicketDesignsChanged =
-          Boolean(synced.savedTicketDesigns) &&
-          stableSig(synced.savedTicketDesigns) !== stableSig(cloudSnap.savedTicketDesigns);
-        const stripUpdated = (meta?: CatalogMetaPayload) =>
-          meta ? { ...meta, updatedAtIso: '' } : undefined;
-        const catalogMetaChanged =
-          stableSig(stripUpdated(nextMetaPayload)) !== stableSig(stripUpdated(cloudSnap.catalogMeta));
-
-        const hasAnyCloudChanges =
-          diffAccounts.length > 0 ||
-          diffCoOwners.length > 0 ||
-          diffOrganizers.length > 0 ||
-          diffIncomingEvents.length > 0 ||
-          diffPackages.length > 0 ||
-          diffOffers.length > 0 ||
-          diffBookings.length > 0 ||
-          diffPayments.length > 0 ||
-          diffTickets.length > 0 ||
-          diffInquiries.length > 0 ||
-          diffChats.length > 0 ||
-          diffReviews.length > 0 ||
-          diffPartners.length > 0 ||
-          pricingChanged ||
-          paymentSettingsChanged ||
-          ticketDesignChanged ||
-          savedTicketDesignsChanged ||
-          catalogMetaChanged;
-
-        if (hasAnyCloudChanges && !isFirestoreWriteCooldownActive()) {
-          await pushOwnerSnapshotToFirestore({
-            accounts: diffAccounts,
-            coOwners: diffCoOwners,
-            organizers: diffOrganizers,
-            incomingEvents: diffIncomingEvents,
-            packages: diffPackages,
-            organizerOffers: diffOffers,
-            bookings: diffBookings,
-            payments: diffPayments,
-            tickets: diffTickets,
-            inquiries: diffInquiries,
-            chatMessages: diffChats,
-            reviews: diffReviews,
-            partners: diffPartners,
-            pricingConfig: pricingChanged ? synced.pricingConfig : undefined,
-            paymentSettings: paymentSettingsChanged ? synced.paymentSettings : undefined,
-            ticketDesign: ticketDesignChanged ? synced.ticketDesign : undefined,
-            savedTicketDesigns: savedTicketDesignsChanged ? synced.savedTicketDesigns : undefined,
-            catalogMeta: catalogMetaChanged ? nextMetaPayload : undefined,
-          });
         }
         return !isFirestoreWriteCooldownActive();
       } catch {
@@ -1162,11 +1033,12 @@ export default function App() {
       }
 
       const fbUser = getFirebaseCurrentUser();
-      setCloudConnected(Boolean(fbUser?.emailVerified));
+      const verifiedFbUid = fbUser?.emailVerified ? fbUser.uid : null;
+      setCloudConnected(Boolean(verifiedFbUid));
 
       if (data && data.authenticated && data.traveler) {
-        const effectiveToken = token || COOKIE_SESSION_SENTINEL;
-        if (!token) {
+        const effectiveToken = token || verifiedFbUid;
+        if (!token && effectiveToken) {
           setAuthToken(effectiveToken);
         }
         setUserRole(data.role ?? null);
@@ -1220,10 +1092,11 @@ export default function App() {
           ...nextChats.map((c) => c.id),
         ]);
 
-        if (data.role === 'owner' && fbUser?.emailVerified) {
+        if (data.role === 'owner' && verifiedFbUid && effectiveToken) {
           void syncOwnerWithFirestoreCloud(effectiveToken).catch(() => {});
         }
       } else if (data && (!token || !data.authenticated)) {
+        setAuthToken(null);
         setUserRole(null);
         setOrganizerProfile(null);
         setOrganizers([]);
@@ -1247,8 +1120,15 @@ export default function App() {
 
   useEffect(() => {
     hydrateFromServer(null).catch(() => {
-      // Fall back to static initial catalog if backend is momentarily unavailable
+      // Fall back to static initial catalog if Firestore is momentarily unavailable
     });
+    const unsubscribeAuth = subscribeFirebaseAuthState((fbUser) => {
+      const nextUid = fbUser && fbUser.emailVerified ? fbUser.uid : null;
+      hydrateFromServer(nextUid).catch(() => {});
+    });
+    return () => {
+      unsubscribeAuth();
+    };
   }, [hydrateFromServer]);
 
   useEffect(() => {
@@ -1333,7 +1213,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authToken) return;
     const pollInterval = window.setInterval(async () => {
+      if (isFirestoreWriteCooldownActive()) return;
       try {
         if (authToken && isOwner) {
           const ownerData = await fetchOwnerDataApi(authToken);
@@ -1582,9 +1464,9 @@ export default function App() {
           }
         }
       } catch {
-        // Ignore transient background poll failures
+        // Ignore transient background refresh failures
       }
-    }, 12_000);
+    }, 30_000);
 
     return () => window.clearInterval(pollInterval);
   }, [authToken, isOwner, isOrganizer]);
@@ -1893,52 +1775,13 @@ export default function App() {
     const stripeSessionId = params.get('stripe_session_id')?.trim();
     const stripePayId = params.get('pay_id')?.trim();
 
-    if (flwPaymentId && flwTxId) {
-      verifyGatewayPaymentApi(authToken, {
-        gateway: 'flutterwave',
-        paymentId: flwPaymentId,
-        transactionId: flwTxId,
-      })
-        .then((res) => {
-          handlePaymentCompleted(res);
-          setPaymentModalTarget({
-            kind: 'receipt',
-            payment: res.payment,
-            ticket: res.ticket,
-          });
-        })
-        .catch((err) => {
-          setConfirmationToast(
-            err instanceof Error ? err.message : 'Could not verify Flutterwave payment.'
-          );
-        })
-        .finally(() => {
-          window.history.replaceState({}, '', window.location.pathname);
-        });
-    } else if (stripeSessionId && stripePayId) {
-      verifyGatewayPaymentApi(authToken, {
-        gateway: 'stripe',
-        paymentId: stripePayId,
-        sessionId: stripeSessionId,
-      })
-        .then((res) => {
-          handlePaymentCompleted(res);
-          setPaymentModalTarget({
-            kind: 'receipt',
-            payment: res.payment,
-            ticket: res.ticket,
-          });
-        })
-        .catch((err) => {
-          setConfirmationToast(
-            err instanceof Error ? err.message : 'Could not verify Stripe payment.'
-          );
-        })
-        .finally(() => {
-          window.history.replaceState({}, '', window.location.pathname);
-        });
+    if ((flwPaymentId && flwTxId) || (stripeSessionId && stripePayId)) {
+      setConfirmationToast(
+        'Hosted Flutterwave/Stripe gateway verification requires a backend server. Complete payment via MTN MoMo, Airtel Money, Card verification, or Bank Transfer inside your account.'
+      );
+      window.history.replaceState({}, '', window.location.pathname);
     }
-  }, [authToken, handlePaymentCompleted]);
+  }, []);
 
   const handleConfirmBooking = async (
     booking: TripBooking,
@@ -2150,6 +1993,14 @@ export default function App() {
             inviteCode: payload.inviteCode,
           });
 
+    if (authResult.verificationRequired) {
+      const msg =
+        authResult.message ||
+        'Verification email sent. Please open your inbox, verify your email, and then sign in.';
+      setConfirmationToast(msg);
+      return { verificationRequired: true, message: msg };
+    }
+
     setAuthToken(authResult.token);
     setUserRole(authResult.role);
     setOrganizerProfile(authResult.organizer ?? null);
@@ -2323,31 +2174,6 @@ export default function App() {
     return { isOwner: res.isOwner, message: res.message };
   };
 
-  const handleResetPassword = async (payload: {
-    email: string;
-    code: string;
-    newPassword: string;
-    keepSignedIn?: boolean;
-  }) => {
-    const authResult = await resetPasswordApi(payload);
-    setAuthToken(authResult.token);
-    setTraveler(authResult.traveler);
-    await hydrateFromServer(authResult.token);
-    if (pendingLikeEventId) {
-      const targetId = pendingLikeEventId;
-      setPendingLikeEventId(null);
-      try {
-        const likeRes = await toggleEventLikeApi(authResult.token, targetId);
-        setIncomingEvents((prev) =>
-          prev.map((ev) => (ev.id === targetId ? likeRes.event : ev))
-        );
-      } catch {
-        // Ignore auto-like errors
-      }
-    }
-    setConfirmationToast(`Password reset complete. Signed in as ${authResult.traveler.name}.`);
-  };
-
   const handleChangePassword = async (payload: {
     currentPassword: string;
     newPassword: string;
@@ -2357,27 +2183,9 @@ export default function App() {
     setConfirmationToast('Your account password has been updated.');
   };
 
-  const handleGenerateClientResetCode = async (clientId: string) => {
-    if (!isOwner || !authToken) return;
-    try {
-      const { account, resetCode } = await generateClientResetCodeApi(authToken, clientId);
-      setAccounts((prev) => prev.map((acc) => (acc.id === clientId ? account : acc)));
-      void syncClientProfileToFirestore(account, `local_${toFirestoreDocId(account.id)}`).catch(
-        () => {}
-      );
-      setConfirmationToast(
-        `Generated 15-minute reset code ${resetCode} for ${account.name}.`
-      );
-    } catch (err) {
-      setConfirmationToast(
-        err instanceof Error ? err.message : 'Could not generate reset code.'
-      );
-    }
-  };
-
   const handleUnlockClientAccount = async (
     clientId: string,
-    options?: { newPassword?: string; generateCode?: boolean }
+    options?: { newPassword?: string; generateCode?: boolean; sendResetEmail?: boolean }
   ) => {
     if (!isOwner || !authToken) return;
     const res = await unlockClientAccountApi(authToken, clientId, options);
@@ -2386,13 +2194,9 @@ export default function App() {
       res.account,
       `local_${toFirestoreDocId(res.account.id)}`
     ).catch(() => {});
-    if (res.mode === 'password_set') {
+    if (options?.sendResetEmail && res.account.email) {
       setConfirmationToast(
-        `Unlocked ${res.account.name}'s account and updated their password.`
-      );
-    } else if (res.resetCode) {
-      setConfirmationToast(
-        `Unlocked ${res.account.name}'s account with reset code ${res.resetCode}.`
+        `Unlocked ${res.account.name}'s account and sent a password reset link to ${res.account.email}.`
       );
     } else {
       setConfirmationToast(`Unlocked ${res.account.name}'s account.`);
@@ -4544,9 +4348,7 @@ export default function App() {
         onGoogleSignIn={handleGoogleSignIn}
         onAppleSignIn={handleAppleSignIn}
         onRequestPasswordReset={handleRequestPasswordReset}
-        onResetPassword={handleResetPassword}
         onChangePassword={handleChangePassword}
-        onGenerateClientResetCode={isOwner ? handleGenerateClientResetCode : undefined}
         onUnlockClientAccount={isOwner ? handleUnlockClientAccount : undefined}
         onLockClientAccount={isOwner ? handleLockClientAccount : undefined}
         onDeleteClientAccount={isOwner ? handleDeleteClientAccount : undefined}

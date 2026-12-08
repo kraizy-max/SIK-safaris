@@ -168,7 +168,6 @@ export function OwnerOrganizersModal({
   const [appLocation, setAppLocation] = useState('');
   const [appCommission, setAppCommission] = useState('10');
   const [appNotes, setAppNotes] = useState('');
-  const [appPassword, setAppPassword] = useState('');
 
   // Kick / Delete confirmations
   const [kickingOrgId, setKickingOrgId] = useState<string | null>(null);
@@ -211,7 +210,6 @@ export function OwnerOrganizersModal({
   const [formCommission, setFormCommission] = useState('10');
   const [formStatus, setFormStatus] = useState<OrganizerStatus>('approved');
   const [formNotes, setFormNotes] = useState('');
-  const [formPassword, setFormPassword] = useState('');
   const [savingForm, setSavingForm] = useState(false);
 
   const pendingOrganizers = organizers.filter((o) => o.status === 'pending');
@@ -464,9 +462,8 @@ export function OwnerOrganizersModal({
     setAppWhatsapp(org.whatsapp ?? '');
     setAppCountry(org.country || 'Uganda');
     setAppLocation(org.location || '');
-    setAppCommission(String(org.commissionRatePct ?? 10));
+      setAppCommission(String(org.commissionRatePct ?? 10));
     setAppNotes(org.notes ?? '');
-    setAppPassword('');
   };
 
   const openEditOrganiser = (org?: TripOrganizer) => {
@@ -481,7 +478,6 @@ export function OwnerOrganizersModal({
     setFormCommission(String(org?.commissionRatePct ?? 10));
     setFormStatus(org?.status ?? 'approved');
     setFormNotes(org?.notes ?? '');
-    setFormPassword('');
     setActiveTab('add');
   };
 
@@ -500,7 +496,6 @@ export function OwnerOrganizersModal({
         location: appLocation.trim(),
         commissionRatePct: Number(appCommission) || 10,
         notes: appNotes.trim(),
-        password: appPassword.trim() || undefined,
       });
       setApprovingOrgId(null);
       setNotice({
@@ -578,7 +573,6 @@ export function OwnerOrganizersModal({
         commissionRatePct: Number(formCommission) || 10,
         status: formStatus,
         notes: formNotes.trim() || undefined,
-        password: formPassword.trim() || undefined,
       });
       setNotice({
         type: 'success',
@@ -1127,17 +1121,8 @@ export function OwnerOrganizersModal({
                                 className="w-full min-h-[38px] px-3 rounded-xl border border-[#DCE3D9] bg-white text-xs font-mono"
                               />
                             </div>
-                            <div className="sm:col-span-2">
-                              <label className="block text-[11px] font-semibold text-[#2B302A] mb-1">
-                                Optional Password Override (leave blank to keep applicant&apos;s password)
-                              </label>
-                              <input
-                                type="text"
-                                value={appPassword}
-                                onChange={(e) => setAppPassword(e.target.value)}
-                                placeholder="Leave blank to keep submitted password"
-                                className="w-full min-h-[38px] px-3 rounded-xl border border-[#DCE3D9] bg-white text-xs"
-                              />
+                            <div className="sm:col-span-2 rounded-xl border border-[#DCE3D9] bg-white px-3 py-2 text-[11px] text-[#4C5849]">
+                              Once approved, the organiser signs in via Google, Apple ID, or the verified email &amp; password they registered on application (or uses Forgot Password to reset via email).
                             </div>
                           </div>
                           <div>
@@ -2533,17 +2518,8 @@ export function OwnerOrganizersModal({
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#2B302A] mb-1">
-                    {editId ? 'New Password (Optional)' : 'Dashboard Password *'}
-                  </label>
-                  <input
-                    type="text"
-                    value={formPassword}
-                    onChange={(e) => setFormPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] bg-white text-xs"
-                  />
+                <div className="rounded-xl border border-[#DCE3D9] bg-white p-3 text-[11px] text-[#4C5849] leading-relaxed flex items-center">
+                  The organiser will access their dashboard by signing in with this email via Google, Apple ID, or creating a verified email &amp; password on the Sign In screen.
                 </div>
               </div>
 

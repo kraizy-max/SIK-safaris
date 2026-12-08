@@ -639,6 +639,116 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPublicInvite(data, code) {
+      return data.keys().hasAll([
+          'code', 'organizerId', 'businessName', 'country', 'initials', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'organizerId', 'businessName', 'location', 'country',
+          'logoUrl', 'initials', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(code) &&
+        data.code == code &&
+        isValidId(data.organizerId) &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140 &&
+        isOptionalString(data, 'location', 120) &&
+        data.country is string && data.country.size() <= 60 &&
+        isOptionalString(data, 'logoUrl', 200000) &&
+        data.initials is string && data.initials.size() <= 8 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicPass(data) {
+      return data.keys().hasAll([
+          'id', 'ticketId', 'ticketCode', 'qrToken', 'packageTitle', 'packageType',
+          'country', 'departureDate', 'holderName', 'guestsCount', 'paymentStatus',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ticketId', 'ticketCode', 'qrToken', 'packageTitle', 'packageType',
+          'country', 'departureDate', 'holderName', 'secondaryHolderName', 'guestsCount',
+          'guestsList', 'batchIndex', 'batchTotal', 'paymentStatus', 'paymentCurrency',
+          'totalAmount', 'amountPaid', 'balanceAmount', 'ticketTier', 'status',
+          'designId', 'usedAt', 'bookingReference', 'organizerId', 'organizerName',
+          'organizerInitials', 'organizerPhone', 'organizerEmail', 'organizerLogoUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ticketId) &&
+        data.ticketCode is string && data.ticketCode.size() <= 40 &&
+        data.qrToken is string && data.qrToken.size() <= 120 &&
+        data.packageTitle is string && data.packageTitle.size() <= 160 &&
+        data.packageType in ['adventure', 'trip'] &&
+        data.country is string && data.country.size() <= 60 &&
+        data.departureDate is string && data.departureDate.size() <= 30 &&
+        data.holderName is string && data.holderName.size() <= 120 &&
+        isOptionalString(data, 'secondaryHolderName', 120) &&
+        data.guestsCount is number && data.guestsCount >= 1 &&
+        isOptionalList(data, 'guestsList', 60) &&
+        isOptionalNumber(data, 'batchIndex') &&
+        isOptionalNumber(data, 'batchTotal') &&
+        data.paymentStatus is string && data.paymentStatus.size() <= 40 &&
+        isOptionalString(data, 'paymentCurrency', 10) &&
+        isOptionalNumber(data, 'totalAmount') &&
+        isOptionalNumber(data, 'amountPaid') &&
+        isOptionalNumber(data, 'balanceAmount') &&
+        isOptionalString(data, 'ticketTier', 30) &&
+        data.status in ['approved', 'used', 'revoked'] &&
+        isOptionalString(data, 'designId', 80) &&
+        isOptionalString(data, 'usedAt', 64) &&
+        isOptionalString(data, 'bookingReference', 40) &&
+        isOptionalString(data, 'organizerId', 128) &&
+        isOptionalString(data, 'organizerName', 140) &&
+        isOptionalString(data, 'organizerInitials', 8) &&
+        isOptionalString(data, 'organizerPhone', 40) &&
+        isOptionalString(data, 'organizerEmail', 160) &&
+        isOptionalString(data, 'organizerLogoUrl', 200000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScannerDevice(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'deviceCode', 'active', 'scanCount', 'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'deviceCode', 'active', 'scanCount', 'lastUsedAt', 'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.deviceCode is string && data.deviceCode.size() >= 1 && data.deviceCode.size() <= 40 &&
+        data.active is bool &&
+        data.scanCount is number && data.scanCount >= 0 &&
+        isOptionalString(data, 'lastUsedAt', 64) &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrganizerInvite(data) {
+      return data.keys().hasAll([
+          'id', 'organizerId', 'clientId', 'name', 'email', 'inviteCodeUsed',
+          'createdAtIso', 'lastSignedInAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'organizerId', 'clientId', 'name', 'email', 'phone', 'whatsapp',
+          'inviteCodeUsed', 'createdAtIso', 'lastSignedInAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.organizerId) &&
+        isValidId(data.clientId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'whatsapp', 40) &&
+        data.inviteCodeUsed is string && data.inviteCodeUsed.size() >= 1 && data.inviteCodeUsed.size() <= 40 &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        data.lastSignedInAtIso is string && data.lastSignedInAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Connection test probe (single non-PII doc)
@@ -661,7 +771,7 @@ service cloud.firestore {
     // Registered Clients (PII isolated)
     match /clients/{clientId} {
       allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().email);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && (resource.data.uid == request.auth.uid || resource.data.email == request.auth.token.email));
       allow create: if isVerifiedUser() && isValidId(clientId) && isValidClient(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time && (
           isAdmin() || (
@@ -761,6 +871,11 @@ service cloud.firestore {
             incoming().organizerId == existing().organizerId &&
             (!('createdByRole' in incoming()) || incoming().createdByRole == 'organiser') &&
             ('approvalStatus' in incoming() && incoming().approvalStatus == 'pending')
+          ) || (
+            isVerifiedUser() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            incoming().likesCount is number &&
+            incoming().likesCount >= 0
           )
         );
       allow delete: if isValidId(eventId) && (
@@ -828,8 +943,12 @@ service cloud.firestore {
 
     // Bookings (PII isolated)
     match /bookings/{bookingId} {
-      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().travelerEmail) || isSameEmail(existing().organizerEmail);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().travelerEmail) || isSameEmail(existing().organizerEmail) || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId));
+      allow list: if isAdmin() || (isVerifiedUser() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.travelerEmail == request.auth.token.email ||
+        ('organizerId' in resource.data && isApprovedOrganizerOwner(resource.data.organizerId))
+      ));
       allow create: if isVerifiedUser() && isValidId(bookingId) && isValidBooking(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time && (
           isAdmin() || (
@@ -841,11 +960,23 @@ service cloud.firestore {
       allow update: if isVerifiedUser() && isValidId(bookingId) && isValidBooking(incoming()) &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
           isAdmin() || (
-            existing().uid == request.auth.uid &&
+            (existing().uid == request.auth.uid || isSameEmail(existing().travelerEmail)) &&
             existing().status != 'Cancelled' &&
             incoming().uid == existing().uid &&
             incoming().travelerEmail == existing().travelerEmail &&
             incoming().status == 'Cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) || (
+            (existing().uid == request.auth.uid || isSameEmail(existing().travelerEmail)) &&
+            incoming().uid == existing().uid &&
+            incoming().travelerEmail == existing().travelerEmail &&
+            incoming().paymentStatus == 'Pending Verification' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'lastPaymentMethod', 'lastPaymentReceipt', 'updatedAt'])
+          ) || (
+            'organizerId' in existing() &&
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId &&
+            incoming().status in ['Confirmed', 'Cancelled'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
         );
@@ -854,16 +985,20 @@ service cloud.firestore {
 
     // In-Site Payments (PII & verification gated)
     match /payments/{paymentId} {
-      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().payerEmail);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().payerEmail) || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId));
+      allow list: if isAdmin() || (isVerifiedUser() && (
+        resource.data.uid == request.auth.uid ||
+        ('organizerId' in resource.data && isApprovedOrganizerOwner(resource.data.organizerId))
+      ));
       allow create: if isVerifiedUser() && isValidId(paymentId) && isValidPayment(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time && (
           isAdmin() || (
             incoming().uid == request.auth.uid &&
             incoming().payerEmail == request.auth.token.email &&
-            incoming().status == 'pending_verification' &&
-            'bookingId' in incoming() &&
-            exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+            incoming().status == 'pending_verification' && (
+              ('bookingId' in incoming() && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))) ||
+              (incoming().kind == 'commission' && 'organizerId' in incoming() && isApprovedOrganizerOwner(incoming().organizerId))
+            )
           )
         );
       allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming()) &&
@@ -873,8 +1008,12 @@ service cloud.firestore {
 
     // Issued QR Tickets (PII & holder isolated)
     match /tickets/{ticketId} {
-      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().holderEmail) || isSameEmail(existing().organizerEmail);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().holderEmail) || isSameEmail(existing().organizerEmail) || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId));
+      allow list: if isAdmin() || (isVerifiedUser() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.holderEmail == request.auth.token.email ||
+        ('organizerId' in resource.data && isApprovedOrganizerOwner(resource.data.organizerId))
+      ));
       allow create: if isValidId(ticketId) && isValidTicket(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time && (
           isAdmin() || (
@@ -915,17 +1054,26 @@ service cloud.firestore {
     // Direct Chat Messages (PII isolated)
     match /chatMessages/{messageId} {
       allow get: if isAdmin() || isOwnerUid(existing().uid) || isSameEmail(existing().clientEmail);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && (resource.data.uid == request.auth.uid || resource.data.clientEmail == request.auth.token.email));
       allow create: if isVerifiedUser() && isValidId(messageId) && isValidChatMessage(incoming()) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time && (
           isAdmin() || (
             incoming().uid == request.auth.uid &&
             incoming().clientEmail == request.auth.token.email &&
-            incoming().senderRole == 'client'
+            incoming().senderRole in ['client', 'organizer']
           )
         );
-      allow update: if isAdmin() && isValidId(messageId) && isValidChatMessage(incoming()) &&
-        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(messageId) && isValidChatMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSameEmail(existing().clientEmail) &&
+            incoming().uid == existing().uid &&
+            incoming().clientEmail == existing().clientEmail &&
+            incoming().senderRole == existing().senderRole &&
+            incoming().readByClient == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['readByClient', 'updatedAt'])
+          )
+        );
       allow delete: if isAdmin() && isValidId(messageId);
     }
 
@@ -972,6 +1120,89 @@ service cloud.firestore {
       allow update: if isAdmin() && isValidId(configId) && isValidSiteConfig(incoming(), configId) &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Public Organiser Invite Cards (no PII)
+    match /publicInvites/{code} {
+      allow get: if isValidId(code);
+      allow list: if true;
+      allow create: if isValidId(code) && isValidPublicInvite(incoming(), code) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || isApprovedOrganizerOwner(incoming().organizerId)
+        );
+      allow update: if isValidId(code) && isValidPublicInvite(incoming(), code) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId
+          )
+        );
+      allow delete: if isValidId(code) && (
+        isAdmin() || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId))
+      );
+    }
+
+    // Public Verifiable QR Passes (no holder email/phone PII)
+    match /publicPasses/{passId} {
+      allow get: if isValidId(passId);
+      allow list: if true;
+      allow create: if isValidId(passId) && isValidPublicPass(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || ('organizerId' in incoming() && isApprovedOrganizerOwner(incoming().organizerId))
+        );
+      allow update: if isValidId(passId) && isValidPublicPass(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'organizerId' in existing() &&
+            isApprovedOrganizerOwner(existing().organizerId) &&
+            incoming().organizerId == existing().organizerId
+          )
+        );
+      allow delete: if isValidId(passId) && (
+        isAdmin() || ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId))
+      );
+    }
+
+    // Owner-Only Gate Scanner Device Registry
+    match /scannerDevices/{deviceId} {
+      allow get: if isAdmin() && isValidId(deviceId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(deviceId) && isValidScannerDevice(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(deviceId) && isValidScannerDevice(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(deviceId);
+    }
+
+    // Organiser Invited Clients Directory (PII isolated)
+    match /organizerInvites/{inviteDocId} {
+      allow get: if isAdmin() ||
+        ('organizerId' in existing() && isApprovedOrganizerOwner(existing().organizerId)) ||
+        isSameEmail(existing().email);
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        'organizerId' in resource.data &&
+        isApprovedOrganizerOwner(resource.data.organizerId)
+      );
+      allow create: if isVerifiedUser() && isValidId(inviteDocId) && isValidOrganizerInvite(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().email == request.auth.token.email &&
+            exists(/databases/$(database)/documents/publicInvites/$(incoming().inviteCodeUsed))
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(inviteDocId) && isValidOrganizerInvite(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSameEmail(existing().email) &&
+            incoming().email == existing().email &&
+            incoming().organizerId == existing().organizerId &&
+            incoming().clientId == existing().clientId &&
+            incoming().inviteCodeUsed == existing().inviteCodeUsed &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'whatsapp', 'lastSignedInAtIso', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(inviteDocId);
     }
   }
 }

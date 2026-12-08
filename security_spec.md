@@ -3,8 +3,8 @@
 ## 1. Data Invariants
 1. **Admin Authority**: Only verified bootstrapped owner emails (`kasuleismail01@gmail.com`, `kintuimransakho91@gmail.com`, `artdirectorjames@gmail.com`) or users explicitly registered by a bootstrapped owner in `/admins/{uid}` (`email_verified == true`) have admin privileges.
 2. **PII Isolation**:
-   - `/clients/{clientId}`, `/coOwners/{coOwnerId}`, `/bookings/{bookingId}`, `/payments/{paymentId}`, `/tickets/{ticketId}`, `/inquiries/{inquiryId}`, `/chatMessages/{messageId}`, `/organizers/{orgId}`, and `/partners/{partnerId}` are NEVER publicly readable and NEVER allow blanket `isSignedIn()` reads.
-   - Public catalog collections (`/incomingEvents/{eventId}`, `/packages/{packageId}`, `/organizerOffers/{offerId}`, `/reviews/{reviewId}`, `/siteConfig/{configId}`) contain NO email, phone, WhatsApp, or secret tokens.
+   - `/clients/{clientId}`, `/coOwners/{coOwnerId}`, `/bookings/{bookingId}`, `/payments/{paymentId}`, `/tickets/{ticketId}`, `/inquiries/{inquiryId}`, `/chatMessages/{messageId}`, `/organizers/{orgId}`, `/organizerInvites/{inviteDocId}`, `/scannerDevices/{deviceId}`, and `/partners/{partnerId}` are NEVER publicly readable and NEVER allow blanket `isSignedIn()` reads.
+   - Public catalog collections (`/incomingEvents/{eventId}`, `/packages/{packageId}`, `/organizerOffers/{offerId}`, `/reviews/{reviewId}`, `/siteConfig/{configId}`, `/publicInvites/{code}`, `/publicPasses/{passId}`) contain NO traveler email, phone, WhatsApp, or secret tokens.
    - Event likes containing client contact details live in `/incomingEvents/{eventId}/likes/{likeId}` and require both parent document existence (Master Gate) and owner/admin access.
 3. **Identity Integrity & Anti-Privilege Escalation**:
    - Clients cannot set `isLocked: true` or forge another user's `uid` or `email`.

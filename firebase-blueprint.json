@@ -461,6 +461,100 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "clientEmail", "clientName", "senderRole", "text", "sentAtIso", "createdAt", "updatedAt"]
+    },
+    "PublicInviteDoc": {
+      "title": "PublicInviteDoc",
+      "description": "Public non-PII Trip Organiser invite code lookup card.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "organizerId": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "location": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 60 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "initials": { "type": "string", "maxLength": 8 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "organizerId", "businessName", "country", "initials", "createdAt", "updatedAt"]
+    },
+    "PublicPassDoc": {
+      "title": "PublicPassDoc",
+      "description": "Publicly verifiable QR boarding pass metadata (no holder email/phone PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "maxLength": 128 },
+        "ticketCode": { "type": "string", "maxLength": 40 },
+        "qrToken": { "type": "string", "maxLength": 120 },
+        "packageTitle": { "type": "string", "maxLength": 160 },
+        "packageType": { "type": "string", "enum": ["adventure", "trip"] },
+        "country": { "type": "string", "maxLength": 60 },
+        "departureDate": { "type": "string", "maxLength": 30 },
+        "holderName": { "type": "string", "maxLength": 120 },
+        "secondaryHolderName": { "type": "string", "maxLength": 120 },
+        "guestsCount": { "type": "number" },
+        "guestsList": { "type": "array" },
+        "batchIndex": { "type": "number" },
+        "batchTotal": { "type": "number" },
+        "paymentStatus": { "type": "string", "maxLength": 40 },
+        "paymentCurrency": { "type": "string", "maxLength": 10 },
+        "totalAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceAmount": { "type": "number" },
+        "ticketTier": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["approved", "used", "revoked"] },
+        "designId": { "type": "string", "maxLength": 80 },
+        "usedAt": { "type": "string", "maxLength": 64 },
+        "bookingReference": { "type": "string", "maxLength": 40 },
+        "organizerId": { "type": "string", "maxLength": 128 },
+        "organizerName": { "type": "string", "maxLength": 140 },
+        "organizerInitials": { "type": "string", "maxLength": 8 },
+        "organizerPhone": { "type": "string", "maxLength": 40 },
+        "organizerEmail": { "type": "string", "maxLength": 160 },
+        "organizerLogoUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketId", "ticketCode", "qrToken", "packageTitle", "packageType", "country", "departureDate", "holderName", "guestsCount", "paymentStatus", "status", "createdAt", "updatedAt"]
+    },
+    "ScannerDeviceDoc": {
+      "title": "ScannerDeviceDoc",
+      "description": "Owner-managed gate QR scanner registry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "deviceCode": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "scanCount": { "type": "number" },
+        "lastUsedAt": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "deviceCode", "active", "scanCount", "createdAtIso", "createdAt", "updatedAt"]
+    },
+    "OrganizerInviteDoc": {
+      "title": "OrganizerInviteDoc",
+      "description": "PII-isolated summary of travelers onboarded via an organiser invite code.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "inviteCodeUsed": { "type": "string", "maxLength": 40 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "lastSignedInAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "organizerId", "clientId", "name", "email", "inviteCodeUsed", "createdAtIso", "lastSignedInAtIso", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -527,6 +621,22 @@
     "/siteConfig/{configId}": {
       "schema": { "$ref": "#/entities/SiteConfigDoc" },
       "description": "Public site pricing, payment channels, ticket design, and catalog metadata."
+    },
+    "/publicInvites/{code}": {
+      "schema": { "$ref": "#/entities/PublicInviteDoc" },
+      "description": "Public non-PII Trip Organiser invite code lookup directory."
+    },
+    "/publicPasses/{passId}": {
+      "schema": { "$ref": "#/entities/PublicPassDoc" },
+      "description": "Publicly verifiable QR boarding pass lookup cards."
+    },
+    "/scannerDevices/{deviceId}": {
+      "schema": { "$ref": "#/entities/ScannerDeviceDoc" },
+      "description": "Owner-only gate scanner device registry."
+    },
+    "/organizerInvites/{inviteDocId}": {
+      "schema": { "$ref": "#/entities/OrganizerInviteDoc" },
+      "description": "Clients invited by approved Trip Organisers (PII isolated)."
     }
   }
 }
