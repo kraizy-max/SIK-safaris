@@ -6,11 +6,14 @@ import {
   CameraOff,
   CheckCircle2,
   ChevronDown,
+  Clock,
   ImageUp,
   RefreshCw,
   ScanLine,
   ShieldCheck,
   Smartphone,
+  Wifi,
+  WifiOff,
   X,
   XCircle,
 } from 'lucide-react';
@@ -169,6 +172,12 @@ export function MobileQrScannerModal({
   const [latestResult, setLatestResult] = useState<TicketVerificationResult | null>(null);
   const [recentScans, setRecentScans] = useState<TicketVerificationResult[]>([]);
   const [showQuickGuide, setShowQuickGuide] = useState(true);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
+    scannerDevice?.lastUsedAt ?? null
+  );
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -234,13 +243,39 @@ export function MobileQrScannerModal({
   }, [scannerToken, isOwner, canScanAsOrganizer, onClearPairedDevice]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (isOpen && activeToken) {
+        setLastSyncedAt(new Date().toISOString());
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [isOpen, activeToken]);
+
+  useEffect(() => {
     if (!isOpen) {
       stopCamera();
       setCameraConsentPromptOpen(false);
       setVerifyError('');
       setSelectedTripFilterId('');
+      return;
     }
-  }, [isOpen, stopCamera]);
+    if (activeToken && isOnline) {
+      setLastSyncedAt(new Date().toISOString());
+    } else if (scannerDevice?.lastUsedAt) {
+      setLastSyncedAt((prev) => prev ?? scannerDevice.lastUsedAt ?? null);
+    }
+  }, [isOpen, activeToken, isOnline, scannerDevice?.lastUsedAt, stopCamera]);
 
   const handleVerifyPayload = useCallback(
     async (payload: string) => {
@@ -261,6 +296,7 @@ export function MobileQrScannerModal({
             )
           : await verifyTicketQrApi(activeToken, trimmed, scanMode);
         setLatestResult(result);
+        setLastSyncedAt(result.checkedAt || new Date().toISOString());
         setRecentScans((prev) => [result, ...prev].slice(0, 8));
         if (result.redeemed) {
           onTicketRedeemed?.();
@@ -598,9 +634,40 @@ export function MobileQrScannerModal({
             /* Sign-In Required Notice for Gate Scanner */
             <div className="space-y-4">
               <div className="rounded-xl border border-[#DCE3D9] bg-[#F8FAF7] p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#181D17]">
-                  <Smartphone className="w-4 h-4 text-[#2E502B]" aria-hidden="true" />
-                  <span>Owner or Organiser Sign-In Required</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#181D17]">
+                    <Smartphone className="w-4 h-4 text-[#2E502B]" aria-hidden="true" />
+                    <span>Owner or Organiser Sign-In Required</span>
+                  </div>
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center gap-2 text-[11px]"
+                  >
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-semibold ${
+                        isOnline ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                        }`}
+                      />
+                      {isOnline ? (
+                        <Wifi className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <WifiOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{isOnline ? 'Online' : 'Offline'}</span>
+                    </span>
+                    {lastSyncedAt && (
+                      <span className="text-[#5A6657] font-mono tabular-nums">
+                        · Last sync: {formatScanTime(lastSyncedAt)}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="text-xs leading-relaxed text-[#4C5849]">
                   Unauthenticated external device pairing codes require a backend server. In this static deployment, gate staff can open the scanner directly by signing in on this phone with a verified Owner, Co-Owner, or Approved Trip Organiser account.
@@ -624,11 +691,52 @@ export function MobileQrScannerModal({
           ) : (
             /* Authorized Live QR Scanner Workspace */
             <>
-              {/* Device Authorization Bar + Check-In Mode Switch */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EDF1EB]">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D]">
-                  <ShieldCheck className="w-4 h-4 text-[#16A34A]" aria-hidden="true" />
-                  <span>{activeDeviceLabel}</span>
+              {/* Device Authorization Bar + Connection & Sync Status + Check-In Mode Switch */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#EDF1EB]">
+                <div className="min-w-0 space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D]">
+                    <ShieldCheck className="w-4 h-4 text-[#16A34A] shrink-0" aria-hidden="true" />
+                    <span className="truncate">{activeDeviceLabel}</span>
+                  </div>
+
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]"
+                  >
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-semibold ${
+                        isOnline ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                        }`}
+                      />
+                      {isOnline ? (
+                        <Wifi className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <WifiOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{isOnline ? 'Online' : 'Offline'}</span>
+                    </span>
+
+                    <span aria-hidden="true" className="text-[#CBD5C8]">
+                      ·
+                    </span>
+
+                    <span className="inline-flex items-center gap-1 text-[#5A6657] font-mono tabular-nums">
+                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        Last sync:{' '}
+                        {lastSyncedAt
+                          ? formatScanTime(lastSyncedAt)
+                          : 'Not synced yet'}
+                      </span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">

@@ -1,3 +1,15 @@
+export type SitePage =
+  | 'home'
+  | 'events'
+  | 'organisers'
+  | 'packages'
+  | 'bookings'
+  | 'calendar'
+  | 'about'
+  | 'reviews'
+  | 'contacts'
+  | 'partners';
+
 export type PackageMode = 'adventures' | 'trips';
 export type PackageType = 'adventure' | 'trip';
 export type TripCreatorRole = 'organiser' | 'owner' | 'traveler';

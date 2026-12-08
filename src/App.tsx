@@ -1,4 +1,20 @@
-import { ArrowRight, Bell, CheckCircle2, Compass, Palmtree, SlidersHorizontal, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Compass,
+  Info,
+  Palmtree,
+  Phone,
+  SlidersHorizontal,
+  Star,
+  Ticket,
+  Users,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
 import { BookingModal } from './components/BookingModal';
@@ -202,6 +218,7 @@ import {
   SavedTicketDesign,
   ScannerDevice,
   SitePayment,
+  SitePage,
   SitePaymentStatus,
   ThemeMode,
   TicketDesignConfig,
@@ -282,6 +299,53 @@ function loadTheme(): ThemeMode {
   }
 }
 
+const PAGE_META: Record<SitePage, { label: string; hash: string }> = {
+  home: { label: 'Home', hash: '#/' },
+  events: { label: 'Incoming Events', hash: '#/events' },
+  organisers: { label: 'Trip Organisers', hash: '#/organisers' },
+  packages: { label: 'Packages & Trips', hash: '#/packages' },
+  bookings: { label: 'Bookings', hash: '#/bookings' },
+  calendar: { label: 'Events Calendar', hash: '#/calendar' },
+  reviews: { label: 'Reviews', hash: '#/reviews' },
+  about: { label: 'About Us', hash: '#/about' },
+  contacts: { label: 'Contacts', hash: '#/contacts' },
+  partners: { label: 'Co-Owners & Partners', hash: '#/partners' },
+};
+
+const SECTION_TO_PAGE: Record<string, SitePage> = {
+  top: 'home',
+  'incoming-events-section': 'events',
+  'organizer-offers-section': 'organisers',
+  'packages-section': 'packages',
+  'bookings-section': 'bookings',
+  'workout-calendar-section': 'calendar',
+  'reviews-section': 'reviews',
+  'about-section': 'about',
+  'contacts-section': 'contacts',
+  'owner-partners-dashboard': 'partners',
+};
+
+function getPageFromHash(hashValue: string): SitePage {
+  const normalized = hashValue
+    .replace(/^#/, '')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  if (!normalized || normalized === 'home' || normalized === 'top') return 'home';
+  if (normalized === 'events' || normalized === 'incoming-events') return 'events';
+  if (normalized === 'organisers' || normalized === 'organizers') return 'organisers';
+  if (normalized === 'packages' || normalized === 'trips' || normalized === 'adventures') {
+    return 'packages';
+  }
+  if (normalized === 'bookings') return 'bookings';
+  if (normalized === 'calendar') return 'calendar';
+  if (normalized === 'reviews') return 'reviews';
+  if (normalized === 'about' || normalized === 'about-us') return 'about';
+  if (normalized === 'contacts' || normalized === 'contact') return 'contacts';
+  if (normalized === 'partners') return 'partners';
+  return 'home';
+}
+
 export default function App() {
   const [packages, setPackages] = useState<SafariPackage[]>(SAFARI_PACKAGES);
   const [bookings, setBookings] = useState<TripBooking[]>([]);
@@ -316,8 +380,32 @@ export default function App() {
   const [ownerPaymentsOpen, setOwnerPaymentsOpen] = useState(false);
   const bookingCheckoutTokensRef = useRef<Record<string, string>>({});
 
-  const [activePage, setActivePage] = useState<'home' | 'packages'>('home');
+  const [activePage, setActivePage] = useState<SitePage>(() =>
+    typeof window !== 'undefined' ? getPageFromHash(window.location.hash) : 'home'
+  );
   const [packageMode, setPackageMode] = useState<PackageMode>('adventures');
+
+  const navigateToPage = useCallback((page: SitePage) => {
+    setActivePage(page);
+    if (typeof window !== 'undefined') {
+      const targetHash = PAGE_META[page].hash;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleHashChange = () => {
+      const nextPage = getPageFromHash(window.location.hash);
+      setActivePage(nextPage);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
   const [activeCategory, setActiveCategory] = useState<'All' | SafariCategory>('All');
   const [dismissedEventAlertIds, setDismissedEventAlertIds] = useState<string[]>(
     loadDismissedEventAlertIds
@@ -1188,7 +1276,11 @@ export default function App() {
         setInitialPairKey(scannerKey.toUpperCase());
       }
       setScannerOpen(true);
-      window.history.replaceState({}, '', window.location.pathname);
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${window.location.hash || ''}`
+      );
     } else if (inviteParam) {
       const cleanCode = inviteParam.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
       if (cleanCode) {
@@ -1201,17 +1293,17 @@ export default function App() {
             setConfirmationToast(
               `Invitation code ${res.organizer.inviteCode} applied — reserve a spot directly with ${res.organizer.businessName}.`
             );
-            window.setTimeout(() => {
-              document
-                .getElementById('organizer-offers-section')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }, 250);
+            navigateToPage('organisers');
           })
           .catch(() => {});
       }
-      window.history.replaceState({}, '', window.location.pathname);
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${window.location.hash || ''}`
+      );
     }
-  }, []);
+  }, [navigateToPage]);
 
   useEffect(() => {
     if (!authToken) return;
@@ -1474,43 +1566,26 @@ export default function App() {
   }, [authToken, isOwner, isOrganizer]);
 
   const scrollToSection = (sectionId: string) => {
-    if (sectionId === 'packages-section') {
-      setActivePage('packages');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    setActivePage('home');
-    if (sectionId === 'top') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    window.setTimeout(() => {
-      const el = document.getElementById(sectionId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 45);
+    const targetPage = SECTION_TO_PAGE[sectionId] ?? 'home';
+    navigateToPage(targetPage);
   };
 
   const handleBookAdventureHero = () => {
     setPackageMode('adventures');
     setActiveCategory('All');
-    setActivePage('packages');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToPage('packages');
   };
 
   const handleBookTripHero = () => {
     setPackageMode('trips');
     setActiveCategory('All');
-    setActivePage('packages');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToPage('packages');
   };
 
   const handleSelectHighlight = (mode: PackageMode, category: SafariCategory) => {
     setPackageMode(mode);
     setActiveCategory(category);
-    setActivePage('packages');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToPage('packages');
   };
 
   const handleDismissEventNotification = (eventId: string) => {
@@ -1537,11 +1612,10 @@ export default function App() {
     if (ev.eventType === 'trip') {
       setPackageMode('trips');
       setActiveCategory('All');
-      setActivePage('packages');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateToPage('packages');
     } else {
       setFocusedEventQuery(ev.title);
-      scrollToSection('incoming-events-section');
+      navigateToPage('events');
     }
   };
 
@@ -1550,13 +1624,12 @@ export default function App() {
     if (offer.sourceType === 'package' || offer.offerType === 'trip') {
       setPackageMode(offer.offerType === 'trip' ? 'trips' : 'adventures');
       setActiveCategory('All');
-      setActivePage('packages');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateToPage('packages');
       return;
     }
     if (traveler) {
       setFocusedOfferQuery(offer.title);
-      scrollToSection('organizer-offers-section');
+      navigateToPage('organisers');
     } else {
       setSignInInitialTab('account');
       setSignInOpen(true);
@@ -1781,7 +1854,11 @@ export default function App() {
       setConfirmationToast(
         'Hosted Flutterwave/Stripe gateway verification requires a backend server. Complete payment via MTN MoMo, Airtel Money, Card verification, or Bank Transfer inside your account.'
       );
-      window.history.replaceState({}, '', window.location.pathname);
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${window.location.hash || ''}`
+      );
     }
   }, []);
 
@@ -3862,7 +3939,283 @@ export default function App() {
           </div>
         )}
 
-        {activePage === 'packages' ? (
+        {activePage === 'home' && (
+          <section
+            aria-label="Explore SIK Safaris pages"
+            className="max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 py-10 sm:py-14 space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#181D17] dark:text-[#EEF2EC] tracking-tight">
+                  Explore SIK Safaris
+                </h2>
+                <p className="mt-1.5 text-sm text-[#5A6657] dark:text-[#A4B0A0] max-w-2xl">
+                  Select a dedicated page below to search adventures and beach trips, browse upcoming events, check your bookings, or reach our desk.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Featured: Packages & Trips Page */}
+              <div className="md:col-span-2 bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                      <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Search &amp; Book</span>
+                    </div>
+                    <h3 className="font-display text-xl sm:text-2xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                      {isOwner ? 'Packages & Pricing Studio' : 'Adventures & Beach Trips'}
+                    </h3>
+                    <p className="text-sm text-[#5A6657] dark:text-[#A4B0A0] max-w-xl tabular-nums">
+                      {adventuresCount} East Africa Adventures · {tripsCount} Uganda Beach Trips posted by verified Trip Organisers.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPackageMode('adventures');
+                      setActiveCategory('All');
+                      navigateToPage('packages');
+                    }}
+                    className="safari-btn-hover inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-[#B8D8B0] shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {isOwner ? `Packages (${packages.length})` : `Adventures (${adventuresCount})`}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPackageMode('trips');
+                      setActiveCategory('All');
+                      navigateToPage('packages');
+                    }}
+                    className="safari-btn-hover inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-[#181D17] dark:text-[#EEF2EC] text-xs font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    <Palmtree className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#9FC999] shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">Beach Trips ({tripsCount})</span>
+                  </button>
+
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => setOwnerPricingOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[#C7D8C2] dark:border-[#394B35] bg-[#EDF6EB] dark:bg-[#1E2E1B] hover:bg-[#DCEFD7] text-xs font-semibold text-[#14532D] dark:text-[#CBE6C6] whitespace-nowrap cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Manage Prices</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Incoming Events Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">{incomingEvents.length} Posted</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Incoming Events
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Upcoming group safaris, beach escapes, and live community posts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('events')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Open Incoming Events</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Trip Organisers Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Approved Hosts</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Trip Organisers
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Browse organiser-hosted offers and enter organiser invite codes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('organisers')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Open Trip Organisers</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Bookings & Tickets Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Ticket className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">{bookings.length} Reservations</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Bookings &amp; Tickets
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    View departure statuses, pay deposits, and download QR passes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('bookings')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Open Bookings Page</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Events Calendar Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <CalendarDays className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Monthly Schedule</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Events Calendar
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Inspect upcoming trip and safari dates across the month.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('calendar')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Open Calendar</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Verified Reviews Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Star className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">{reviews.length} Reviews</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Verified Reviews
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Read traveler ratings or write feedback from your confirmed trip.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('reviews')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Read Reviews</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* About Us Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Kampala · Arusha · Nairobi</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    About SIK Safaris
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Our small-group expedition standards and certified local guides.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('about')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>About Us</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Contacts & Inquiry Desk Page */}
+              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E502B] dark:text-[#9FC999]">
+                    <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Direct Concierge</span>
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                    Contact &amp; Custom Trips
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                    Request a bespoke East Africa itinerary or reach our dispatch desk.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('contacts')}
+                  className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                >
+                  <span>Open Contact Desk</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Owner Only: Co-Owners & Business Partners Page */}
+              {isOwner && traveler && (
+                <div className="bg-[#EDF6EB] dark:bg-[#1B2A19] border border-[#B8D8B0] dark:border-[#394B35] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#B8D8B0]">
+                      <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        {partners.length} Partners · {coOwners.length} Co-Owners
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                      Co-Owners &amp; Partners
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#3B4539] dark:text-[#B4C1B1]">
+                      Track co-owners, partner settlements, and deals on a dedicated workspace page.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage('partners')}
+                    className="safari-btn-hover inline-flex items-center justify-between w-full min-h-[40px] px-4 rounded-xl bg-[#2E502B] hover:bg-[#1F3A1D] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <span>Open Partners Page</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activePage === 'packages' && (
           <PackagesSection
             packages={packages}
             incomingEvents={incomingEvents}
@@ -3874,7 +4227,7 @@ export default function App() {
             pricingConfig={pricingConfig}
             isOwner={isOwner}
             onSearchTrips={handleSearchOrganiserTrips}
-            onBackHome={() => scrollToSection('top')}
+            onBackHome={() => navigateToPage('home')}
             onChangeMode={setPackageMode}
             onChangeCategory={setActiveCategory}
             onChangeCurrency={setCurrency}
@@ -3887,256 +4240,268 @@ export default function App() {
             onInspectItinerary={handleInspectItinerary}
             onBookPackage={handleOpenBookModal}
           />
-        ) : (
-          <>
-            <IncomingEventsSection
-              events={incomingEvents}
-              traveler={traveler}
-              bookings={bookings}
-              currency={currency}
-              currencyRates={pricingConfig.currencyRates}
-              isOwner={isOwner}
-              likingEventId={likingEventId}
-              focusedQuery={focusedEventQuery}
-              onSearchTrips={handleSearchOrganiserTrips}
-              onToggleLike={handleToggleEventLike}
-              onInquireEvent={handleInquireIncomingEvent}
-              onRequestAdventureConnection={handleRequestAdventureConnection}
-              onOpenSignIn={() => {
-                setSignInInitialTab('account');
-                setSignInOpen(true);
-              }}
-              onOpenOwnerCreateEvent={() => {
-                setEditingIncomingEvent(null);
-                setFocusIncomingEventId(null);
-                setOwnerEventsTab('create');
-                setOwnerEventsOpen(true);
-              }}
-              onOpenOwnerEditEvent={(ev) => {
-                setEditingIncomingEvent(ev);
-                setFocusIncomingEventId(ev.id);
-                setOwnerEventsTab('create');
-                setOwnerEventsOpen(true);
-              }}
-              onOpenOwnerViewLikes={(eventId) => {
-                setEditingIncomingEvent(null);
-                setFocusIncomingEventId(eventId ?? null);
-                setOwnerEventsTab('manage');
-                setOwnerEventsOpen(true);
-              }}
-              onDeleteEvent={handleDeleteIncomingEvent}
-              onAuthorizeEvent={isOwner ? handleAuthorizeIncomingEvent : undefined}
-            />
+        )}
 
-            <OrganizerOffersSection
-              traveler={traveler}
-              offers={organizerOffers}
-              bookings={bookings}
-              currency={currency}
-              currencyRates={pricingConfig.currencyRates}
-              isOwner={isOwner}
-              focusedQuery={focusedOfferQuery}
-              activeInviteCode={activeInviteCode}
-              inviteLookup={inviteLookup}
-              onSearchTrips={handleSearchOrganiserTrips}
-              onLookupInviteCode={handleLookupInviteCode}
-              onClearInviteLookup={handleClearInviteLookup}
-              onReserveInviteTrip={handleReserveInviteTrip}
-              onRequestAdventureConnection={handleRequestAdventureConnection}
-              onOpenSignIn={() => {
-                setSignInInitialTab('account');
-                setSignInOpen(true);
-              }}
-              onBookOffer={handleBookOrganizerOffer}
-              onOpenAddOffer={() => {
-                setEditingOrganizerOffer(null);
-                setOrganizerOfferModalOpen(true);
-              }}
-              onOpenEditOffer={(offer) => {
-                setEditingOrganizerOffer(offer);
-                setOrganizerOfferModalOpen(true);
-              }}
-              onDeleteOffer={handleDeleteOrganizerOffer}
-              onAuthorizeOffer={isOwner ? handleAuthorizeOrganizerOffer : undefined}
-            />
-
-            {/* Uncrowded Home Packages Portal Strip */}
-            <section
-              aria-label="Packages directory link"
-              className="max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-8 sm:pt-10"
-            >
-              <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2A3327] rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1 max-w-xl">
-                  <h2 className="font-display text-lg sm:text-2xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
-                    {isOwner ? 'Packages & Pricing' : 'Adventures & Beach Trips'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#5A6657] dark:text-[#A4B0A0] tabular-nums">
-                    {adventuresCount} East Africa Adventures · {tripsCount} Uganda Beach Trips
-                  </p>
-                </div>
-
-                <div
-                  className={`grid gap-2 shrink-0 sm:flex sm:flex-wrap sm:items-center ${
-                    isOwner ? 'grid-cols-2' : 'grid-cols-2'
-                  }`}
-                >
+        {activePage !== 'home' && activePage !== 'packages' && (
+          <div className="pb-12">
+            {/* Subpage Breadcrumb & Back Navigation */}
+            <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      setPackageMode('adventures');
-                      setActiveCategory('All');
-                      scrollToSection('packages-section');
-                    }}
-                    className="safari-btn-hover inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    onClick={() => navigateToPage('home')}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-lg border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] hover:bg-[#EDF1EB] dark:hover:bg-[#1E261C] text-xs font-semibold text-[#181D17] dark:text-[#EEF3EC] transition-colors cursor-pointer"
                   >
-                    <Compass className="w-3.5 h-3.5 text-[#B8D8B0] shrink-0" aria-hidden="true" />
-                    <span className="tabular-nums">
-                      {isOwner
-                        ? `Packages (${packages.length})`
-                        : `Adventures (${adventuresCount})`}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
+                    <ArrowLeft className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#B8D8B0]" aria-hidden="true" />
+                    <span>Back to Home</span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPackageMode('trips');
-                      setActiveCategory('All');
-                      scrollToSection('packages-section');
-                    }}
-                    className="safari-btn-hover inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] hover:bg-[#EDF1EB] text-[#181D17] dark:text-[#EEF2EC] text-xs font-semibold whitespace-nowrap cursor-pointer"
-                  >
-                    <Palmtree className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#9FC999] shrink-0" aria-hidden="true" />
-                    <span className="tabular-nums">Beach Trips ({tripsCount})</span>
-                  </button>
-
-                  {isOwner && (
+                  <nav aria-label="Breadcrumb" className="text-xs text-[#5A6657] dark:text-[#A4B0A0] flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setOwnerPricingOpen(true)}
-                      className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[#C7D8C2] dark:border-[#394B35] bg-[#EDF6EB] dark:bg-[#1E2E1B] hover:bg-[#DCEFD7] text-xs font-semibold text-[#14532D] dark:text-[#CBE6C6] whitespace-nowrap cursor-pointer"
+                      onClick={() => navigateToPage('home')}
+                      className="hover:text-[#181D17] dark:hover:text-white cursor-pointer"
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Manage Prices</span>
+                      Home
                     </button>
-                  )}
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-[#181D17] dark:text-[#EEF2EC]">
+                      {PAGE_META[activePage].label}
+                    </span>
+                  </nav>
                 </div>
               </div>
-            </section>
+            </div>
 
-            <BookingsSection
-              bookings={bookings}
-              tickets={tickets}
-              traveler={traveler}
-              accounts={accounts}
-              isOwner={isOwner}
-              currency={currency}
-              currencyRates={pricingConfig.currencyRates}
-              onOpenSignIn={() => {
-                setSignInInitialTab('account');
-                setSignInOpen(true);
-              }}
-              onSignOutTraveler={handleSignOut}
-              onOpenNewBooking={() => handleOpenBookModal()}
-              onConfirmBooking={handleOwnerConfirmBooking}
-              onCancelBooking={handleCancelBooking}
-              onDeleteBooking={handleDeleteBooking}
-              onOpenChatWithClient={handleOpenChatWithClient}
-              onOpenOwnerTickets={() => {
-                setTicketPrefillBooking(null);
-                setOwnerTicketsTab('generate');
-                setOwnerTicketsOpen(true);
-              }}
-              onOpenPermitScanners={() => {
-                setTicketPrefillBooking(null);
-                setOwnerTicketsTab('devices');
-                setOwnerTicketsOpen(true);
-              }}
-              scannerDevicesCount={scannerDevices.length}
-              onOpenQrScanner={() => setScannerOpen(true)}
-              onOpenPartnersDashboard={() => scrollToSection('owner-partners-dashboard')}
-              partnersCount={partners.length}
-              onOpenOwnerEvents={() => {
-                setEditingIncomingEvent(null);
-                setFocusIncomingEventId(null);
-                setOwnerEventsTab('create');
-                setOwnerEventsOpen(true);
-              }}
-              eventsCount={incomingEvents.length}
-              onIssueTicketForBooking={(bk) => {
-                setTicketPrefillBooking(bk);
-                setOwnerTicketsTab('generate');
-                setOwnerTicketsOpen(true);
-              }}
-              onViewTicketPass={openPublicTicketPassFromTicket}
-              onPayBooking={isOwner ? undefined : handlePayBooking}
-              onViewPaymentReceipt={handleViewPaymentReceipt}
-              onOpenOwnerPayments={() => setOwnerPaymentsOpen(true)}
-              pendingPaymentsCount={pendingPaymentsCount}
-              payments={payments}
-              onVerifyPayment={handleUpdateOwnerPaymentStatus}
-            />
-
-            {isOwner && traveler && (
-              <OwnerPartnersDashboard
-                coOwners={coOwners}
-                partners={partners}
+            {activePage === 'events' && (
+              <IncomingEventsSection
+                events={incomingEvents}
+                traveler={traveler}
+                bookings={bookings}
                 currency={currency}
                 currencyRates={pricingConfig.currencyRates}
-                currentOwnerEmail={traveler.email}
-                onSavePartner={handleSavePartner}
-                onDeletePartner={handleDeletePartner}
-                onRecordTransaction={handleRecordPartnerTransaction}
-                onDeleteTransaction={handleDeletePartnerTransaction}
-                onAddCoOwner={handleAddCoOwner}
-                onUpdateCoOwner={handleUpdateCoOwner}
-                onRemoveCoOwner={handleRemoveCoOwner}
+                isOwner={isOwner}
+                likingEventId={likingEventId}
+                focusedQuery={focusedEventQuery}
+                onSearchTrips={handleSearchOrganiserTrips}
+                onToggleLike={handleToggleEventLike}
+                onInquireEvent={handleInquireIncomingEvent}
+                onRequestAdventureConnection={handleRequestAdventureConnection}
+                onOpenSignIn={() => {
+                  setSignInInitialTab('account');
+                  setSignInOpen(true);
+                }}
+                onOpenOwnerCreateEvent={() => {
+                  setEditingIncomingEvent(null);
+                  setFocusIncomingEventId(null);
+                  setOwnerEventsTab('create');
+                  setOwnerEventsOpen(true);
+                }}
+                onOpenOwnerEditEvent={(ev) => {
+                  setEditingIncomingEvent(ev);
+                  setFocusIncomingEventId(ev.id);
+                  setOwnerEventsTab('create');
+                  setOwnerEventsOpen(true);
+                }}
+                onOpenOwnerViewLikes={(eventId) => {
+                  setEditingIncomingEvent(null);
+                  setFocusIncomingEventId(eventId ?? null);
+                  setOwnerEventsTab('manage');
+                  setOwnerEventsOpen(true);
+                }}
+                onDeleteEvent={handleDeleteIncomingEvent}
+                onAuthorizeEvent={isOwner ? handleAuthorizeIncomingEvent : undefined}
               />
             )}
 
-            <WorkoutCalendar
-              events={
-                isOwner
-                  ? incomingEvents
-                  : incomingEvents.filter((ev) =>
-                      !ev.organizerId
-                        ? ev.approvalStatus !== 'rejected'
-                        : ev.approvalStatus === 'approved'
-                    )
-              }
-              isOwner={isOwner}
-              currency={currency}
-              currencyRates={pricingConfig.currencyRates}
-              onAddEvent={handleSaveIncomingEvent}
-              onDeleteEvent={handleDeleteIncomingEvent}
-              onInquireEvent={handleInquireIncomingEvent}
-            />
+            {activePage === 'organisers' && (
+              <OrganizerOffersSection
+                traveler={traveler}
+                offers={organizerOffers}
+                bookings={bookings}
+                currency={currency}
+                currencyRates={pricingConfig.currencyRates}
+                isOwner={isOwner}
+                focusedQuery={focusedOfferQuery}
+                activeInviteCode={activeInviteCode}
+                inviteLookup={inviteLookup}
+                onSearchTrips={handleSearchOrganiserTrips}
+                onLookupInviteCode={handleLookupInviteCode}
+                onClearInviteLookup={handleClearInviteLookup}
+                onReserveInviteTrip={handleReserveInviteTrip}
+                onRequestAdventureConnection={handleRequestAdventureConnection}
+                onOpenSignIn={() => {
+                  setSignInInitialTab('account');
+                  setSignInOpen(true);
+                }}
+                onBookOffer={handleBookOrganizerOffer}
+                onOpenAddOffer={() => {
+                  setEditingOrganizerOffer(null);
+                  setOrganizerOfferModalOpen(true);
+                }}
+                onOpenEditOffer={(offer) => {
+                  setEditingOrganizerOffer(offer);
+                  setOrganizerOfferModalOpen(true);
+                }}
+                onDeleteOffer={handleDeleteOrganizerOffer}
+                onAuthorizeOffer={isOwner ? handleAuthorizeOrganizerOffer : undefined}
+              />
+            )}
 
-            <AboutSection />
+            {activePage === 'bookings' && (
+              <BookingsSection
+                bookings={bookings}
+                tickets={tickets}
+                traveler={traveler}
+                accounts={accounts}
+                isOwner={isOwner}
+                currency={currency}
+                currencyRates={pricingConfig.currencyRates}
+                onOpenSignIn={() => {
+                  setSignInInitialTab('account');
+                  setSignInOpen(true);
+                }}
+                onSignOutTraveler={handleSignOut}
+                onOpenNewBooking={() => handleOpenBookModal()}
+                onConfirmBooking={handleOwnerConfirmBooking}
+                onCancelBooking={handleCancelBooking}
+                onDeleteBooking={handleDeleteBooking}
+                onOpenChatWithClient={handleOpenChatWithClient}
+                onOpenOwnerTickets={() => {
+                  setTicketPrefillBooking(null);
+                  setOwnerTicketsTab('generate');
+                  setOwnerTicketsOpen(true);
+                }}
+                onOpenPermitScanners={() => {
+                  setTicketPrefillBooking(null);
+                  setOwnerTicketsTab('devices');
+                  setOwnerTicketsOpen(true);
+                }}
+                scannerDevicesCount={scannerDevices.length}
+                onOpenQrScanner={() => setScannerOpen(true)}
+                onOpenPartnersDashboard={() => navigateToPage('partners')}
+                partnersCount={partners.length}
+                onOpenOwnerEvents={() => {
+                  setEditingIncomingEvent(null);
+                  setFocusIncomingEventId(null);
+                  setOwnerEventsTab('create');
+                  setOwnerEventsOpen(true);
+                }}
+                eventsCount={incomingEvents.length}
+                onIssueTicketForBooking={(bk) => {
+                  setTicketPrefillBooking(bk);
+                  setOwnerTicketsTab('generate');
+                  setOwnerTicketsOpen(true);
+                }}
+                onViewTicketPass={openPublicTicketPassFromTicket}
+                onPayBooking={isOwner ? undefined : handlePayBooking}
+                onViewPaymentReceipt={handleViewPaymentReceipt}
+                onOpenOwnerPayments={() => setOwnerPaymentsOpen(true)}
+                pendingPaymentsCount={pendingPaymentsCount}
+                payments={payments}
+                onVerifyPayment={handleUpdateOwnerPaymentStatus}
+              />
+            )}
 
-            <ReviewsSection
-              reviews={reviews}
-              bookings={bookings}
-              traveler={traveler}
-              isOwner={isOwner}
-              onOpenSignIn={() => {
-                setSignInInitialTab('account');
-                setSignInOpen(true);
-              }}
-              onSubmitReview={handleSubmitReview}
-              onDeleteReview={handleDeleteReview}
-            />
+            {activePage === 'partners' && (
+              isOwner && traveler ? (
+                <OwnerPartnersDashboard
+                  coOwners={coOwners}
+                  partners={partners}
+                  currency={currency}
+                  currencyRates={pricingConfig.currencyRates}
+                  currentOwnerEmail={traveler.email}
+                  onSavePartner={handleSavePartner}
+                  onDeletePartner={handleDeletePartner}
+                  onRecordTransaction={handleRecordPartnerTransaction}
+                  onDeleteTransaction={handleDeletePartnerTransaction}
+                  onAddCoOwner={handleAddCoOwner}
+                  onUpdateCoOwner={handleUpdateCoOwner}
+                  onRemoveCoOwner={handleRemoveCoOwner}
+                />
+              ) : (
+                <div className="max-w-xl mx-auto px-4 pt-10">
+                  <div className="bg-white dark:bg-[#151B14] border border-[#DCE3D9] dark:border-[#2E382B] rounded-2xl p-6 text-center space-y-3">
+                    <h2 className="font-display text-xl font-bold text-[#181D17] dark:text-[#EEF2EC]">
+                      Owner Sign-In Required
+                    </h2>
+                    <p className="text-sm text-[#5A6657] dark:text-[#A4B0A0]">
+                      Sign in with an authorized SIK Safaris Owner or Co-Owner account to access Partners &amp; Settlements.
+                    </p>
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSignInInitialTab('account');
+                          setSignInOpen(true);
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Sign In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateToPage('home')}
+                        className="min-h-[40px] px-4 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC] cursor-pointer"
+                      >
+                        Return Home
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
 
-            <ContactsSection
-              traveler={traveler}
-              packages={packages}
-              isOwner={isOwner}
-              contactDesk={contactDesk}
-              onSaveContactDesk={isOwner ? handleSaveContactDesk : undefined}
-              onSubmitCustomInquiry={handleCustomInquiry}
-            />
-          </>
+            {activePage === 'calendar' && (
+              <WorkoutCalendar
+                events={
+                  isOwner
+                    ? incomingEvents
+                    : incomingEvents.filter((ev) =>
+                        !ev.organizerId
+                          ? ev.approvalStatus !== 'rejected'
+                          : ev.approvalStatus === 'approved'
+                      )
+                }
+                isOwner={isOwner}
+                currency={currency}
+                currencyRates={pricingConfig.currencyRates}
+                onAddEvent={handleSaveIncomingEvent}
+                onDeleteEvent={handleDeleteIncomingEvent}
+                onInquireEvent={handleInquireIncomingEvent}
+              />
+            )}
+
+            {activePage === 'about' && <AboutSection />}
+
+            {activePage === 'reviews' && (
+              <div className="pt-6">
+                <ReviewsSection
+                  reviews={reviews}
+                  bookings={bookings}
+                  traveler={traveler}
+                  isOwner={isOwner}
+                  onOpenSignIn={() => {
+                    setSignInInitialTab('account');
+                    setSignInOpen(true);
+                  }}
+                  onSubmitReview={handleSubmitReview}
+                  onDeleteReview={handleDeleteReview}
+                />
+              </div>
+            )}
+
+            {activePage === 'contacts' && (
+              <ContactsSection
+                traveler={traveler}
+                packages={packages}
+                isOwner={isOwner}
+                contactDesk={contactDesk}
+                onSaveContactDesk={isOwner ? handleSaveContactDesk : undefined}
+                onSubmitCustomInquiry={handleCustomInquiry}
+              />
+            )}
+          </div>
         )}
       </main>
 
@@ -4145,45 +4510,66 @@ export default function App() {
           <p className="font-semibold text-[#181D17] dark:text-[#EEF2EC]">
             SIK Safaris · East Africa Adventures &amp; Uganda Beach Trips
           </p>
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
             <button
               type="button"
-              onClick={() => scrollToSection('top')}
+              onClick={() => navigateToPage('home')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               Home
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('packages-section')}
+              onClick={() => navigateToPage('events')}
+              className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Incoming Events
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToPage('organisers')}
+              className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Trip Organisers
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToPage('packages')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               Packages
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('bookings-section')}
+              onClick={() => navigateToPage('bookings')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               Bookings
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('workout-calendar-section')}
+              onClick={() => navigateToPage('calendar')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               Events Calendar
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('about-section')}
+              onClick={() => navigateToPage('reviews')}
+              className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Reviews
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToPage('about')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               About Us
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('contacts-section')}
+              onClick={() => navigateToPage('contacts')}
               className="hover:text-[#181D17] dark:hover:text-white transition-colors cursor-pointer"
             >
               Contacts
@@ -4254,7 +4640,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => scrollToSection('owner-partners-dashboard')}
+                  onClick={() => navigateToPage('partners')}
                   className="font-semibold text-[#2E502B] hover:text-[#181D17] transition-colors cursor-pointer"
                 >
                   Co-Owners &amp; Partners

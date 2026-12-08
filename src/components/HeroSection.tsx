@@ -16,10 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { IncomingEvent, OfferAnnouncement, ThemeMode, TravelerProfile } from '../types/safari';
+import {
+  IncomingEvent,
+  OfferAnnouncement,
+  SitePage,
+  ThemeMode,
+  TravelerProfile,
+} from '../types/safari';
 
 interface HeroSectionProps {
-  activePage: 'home' | 'packages';
+  activePage: SitePage;
   traveler: TravelerProfile | null;
   isOwner: boolean;
   isOrganizer?: boolean;
@@ -113,14 +119,29 @@ export function HeroSection({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [mobileNavOpen]);
 
-  const navItems = [
-    { label: 'Home', target: 'top' },
-    { label: 'Incoming Events', target: 'incoming-events-section' },
-    { label: 'Bookings', target: 'bookings-section' },
-    { label: 'Packages', target: 'packages-section' },
-    { label: 'Reviews', target: 'reviews-section' },
-    { label: 'Contacts', target: 'contacts-section' },
-    { label: 'About Us', target: 'about-section' },
+  const navItems: Array<{ label: string; target: string; page: SitePage }> = [
+    { label: 'Home', target: 'top', page: 'home' },
+    { label: 'Incoming Events', target: 'incoming-events-section', page: 'events' },
+    { label: 'Packages', target: 'packages-section', page: 'packages' },
+    { label: 'Bookings', target: 'bookings-section', page: 'bookings' },
+    { label: 'Reviews', target: 'reviews-section', page: 'reviews' },
+    { label: 'Contacts', target: 'contacts-section', page: 'contacts' },
+    { label: 'About Us', target: 'about-section', page: 'about' },
+  ];
+
+  const drawerPageItems: Array<{ label: string; target: string; page: SitePage }> = [
+    { label: 'Home', target: 'top', page: 'home' },
+    { label: 'Incoming Events', target: 'incoming-events-section', page: 'events' },
+    { label: 'Trip Organisers', target: 'organizer-offers-section', page: 'organisers' },
+    { label: 'Packages & Trips', target: 'packages-section', page: 'packages' },
+    { label: 'Bookings', target: 'bookings-section', page: 'bookings' },
+    { label: 'Events Calendar', target: 'workout-calendar-section', page: 'calendar' },
+    { label: 'Reviews', target: 'reviews-section', page: 'reviews' },
+    { label: 'About Us', target: 'about-section', page: 'about' },
+    { label: 'Contacts', target: 'contacts-section', page: 'contacts' },
+    ...(isOwner && traveler
+      ? [{ label: 'Partners & Co-Owners', target: 'owner-partners-dashboard', page: 'partners' as SitePage }]
+      : []),
   ];
 
   const handleNavClick = (target: string) => {
@@ -180,25 +201,20 @@ export function HeroSection({
           {/* Zone 2: Single-line navigation links (Desktop lg+ only so tablet & phone stay spacious) */}
           <nav
             aria-label="Primary"
-            className="hidden lg:flex items-center lg:gap-5 xl:gap-6 text-sm font-medium text-[#151D14] dark:text-[#E7ECE5]"
+            className="hidden lg:flex items-center lg:gap-4 xl:gap-5 text-sm font-medium text-[#151D14] dark:text-[#E7ECE5]"
           >
             {navItems.map((item) => {
-              const isActiveLink =
-                (item.target === 'packages-section' && activePage === 'packages') ||
-                (item.target === 'top' && activePage === 'home');
+              const isActiveLink = item.page === activePage;
               return (
                 <button
                   key={item.target}
                   type="button"
                   onClick={() => handleNavClick(item.target)}
-                  className={`${
-                    item.target === 'top' ? '' : 'nav-link-underline '
-                  }py-2 whitespace-nowrap shrink-0 hover:text-[#080B08] dark:hover:text-white transition-colors cursor-pointer ${
+                  aria-current={isActiveLink ? 'page' : undefined}
+                  className={`nav-link-underline px-1.5 py-2 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                     isActiveLink
-                      ? item.target === 'top'
-                        ? 'font-bold text-[#0E130E] dark:text-white'
-                        : 'font-bold underline underline-offset-4 text-[#0E130E] dark:text-white'
-                      : ''
+                      ? 'nav-link-active font-bold text-[#0E130E] dark:text-white'
+                      : 'text-[#1E271D] dark:text-[#D5DFD2] hover:text-[#080B08] dark:hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -727,25 +743,33 @@ export function HeroSection({
               </div>
             </div>
 
-            {/* Explore Navigation Grid (Phone & Tablet; Desktop uses top header nav) */}
-            <div className="lg:hidden space-y-2">
+            {/* All Pages Navigation Grid (Desktop, Tablet & Phone) */}
+            <div className="space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A6657] dark:text-[#A4B0A0] px-1">
-                Sections
+                Pages
               </p>
-              <nav aria-label="Mobile and tablet sections" className="grid grid-cols-2 gap-1.5">
-                {navItems.map((item) => (
-                  <button
-                    key={item.target}
-                    type="button"
-                    onClick={() => handleNavClick(item.target)}
-                    className="text-left px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-medium text-[#181D17] dark:text-[#EEF2EC] bg-white dark:bg-[#1B2219] hover:bg-[#E7ECE5] dark:hover:bg-[#222B20] border border-[#E5EAE3] dark:border-[#2A3327] transition-colors whitespace-nowrap truncate cursor-pointer"
-                  >
-                    {item.label}
-                    {item.target === 'incoming-events-section' && incomingEventsCount > 0
-                      ? ` (${incomingEventsCount})`
-                      : ''}
-                  </button>
-                ))}
+              <nav aria-label="Site pages" className="grid grid-cols-2 gap-1.5">
+                {drawerPageItems.map((item) => {
+                  const isCurrent = item.page === activePage;
+                  return (
+                    <button
+                      key={item.target}
+                      type="button"
+                      onClick={() => handleNavClick(item.target)}
+                      aria-current={isCurrent ? 'page' : undefined}
+                      className={`text-left px-3 py-2.5 min-h-[40px] rounded-xl text-xs transition-colors whitespace-nowrap truncate cursor-pointer border ${
+                        isCurrent
+                          ? 'font-semibold bg-[#EDF6EB] dark:bg-[#21301F] border-[#2E502B] dark:border-[#6EA067] text-[#14532D] dark:text-[#CBE6C6]'
+                          : 'font-medium text-[#181D17] dark:text-[#EEF2EC] bg-white dark:bg-[#1B2219] hover:bg-[#E7ECE5] dark:hover:bg-[#222B20] border-[#E5EAE3] dark:border-[#2A3327]'
+                      }`}
+                    >
+                      {item.label}
+                      {item.target === 'incoming-events-section' && incomingEventsCount > 0
+                        ? ` (${incomingEventsCount})`
+                        : ''}
+                    </button>
+                  );
+                })}
               </nav>
             </div>
           </aside>
