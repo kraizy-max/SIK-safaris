@@ -176,8 +176,8 @@ export function HeroSection({
         )}
       </div>
 
-      {/* Top Navigation Bar with subtle glassy backdrop */}
-      <header className="relative z-30 w-full bg-[#F3F7F1]/40 dark:bg-[#141B13]/50 backdrop-blur-md border-b border-white/30 dark:border-[#2E382B]/70 shadow-[0_2px_18px_rgba(18,26,17,0.06)]">
+      {/* Top Navigation Bar with sticky glassy backdrop */}
+      <header className="sticky top-0 z-40 w-full bg-[#F3F7F1]/85 dark:bg-[#141B13]/90 backdrop-blur-md border-b border-white/30 dark:border-[#2E382B]/70 shadow-[0_2px_18px_rgba(18,26,17,0.06)]">
         <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 lg:gap-6">
           {/* Zone 1: SIK Safaris Brand Mark */}
           <button

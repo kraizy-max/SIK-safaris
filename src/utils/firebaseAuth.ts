@@ -237,12 +237,12 @@ function mapFirebaseAuthError(err: unknown, fallbackMessage: string): Error {
     case 'auth/too-many-requests':
       return new Error('Too many attempts. Please wait a few minutes and try again.');
     case 'auth/operation-not-allowed':
-      console.error(
-        '[Firebase Configuration Error] Sign-in provider is not enabled in Firebase Console (Authentication → Sign-in method):',
+      console.warn(
+        '[Firebase Auth Warning] Email/Password or selected sign-in provider is not enabled in Firebase Console (Authentication → Sign-in method). Falling back or advising setup:',
         { code, message: rawMessage, error: err }
       );
       return new Error(
-        'This sign-in option is currently unavailable. Please try another sign-in method or contact support.'
+        'Email & Password sign-in is not enabled yet in your Firebase Console. Please enable Email/Password under Authentication → Sign-in method in your Firebase project.'
       );
     case 'auth/requires-recent-login':
       return new Error('For your security, please sign out and sign back in before changing your password.');
