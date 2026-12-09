@@ -1787,6 +1787,112 @@ export function createApiRouter(): Router {
     });
   });
 
+  // Verify credentials against legacy server.ts database (used to seamlessly migrate pre-Firebase accounts)
+  router.post('/auth/legacy-verify', async (req, res) => {
+    const { email, password } = req.body ?? {};
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!isValidEmail(cleanEmail) || typeof password !== 'string' || password.length < 6) {
+      res.status(400).json({ verified: false, error: 'Valid email and password required.' });
+      return;
+    }
+
+    await readDb();
+
+    if (isAuthorizedOwnerEmail(cleanEmail)) {
+      const db = await readDb();
+      const envOwnerPass =
+        cleanEmail === OWNER_EMAIL ? process.env.OWNER_PASSWORD?.trim() : undefined;
+      const ownerSnap = readOwnerAccountSnapshot(db, cleanEmail);
+      const valid = envOwnerPass
+        ? verifyPlainSecret(password, envOwnerPass)
+        : ownerSnap.passwordHash
+        ? verifyPassword(password, ownerSnap.passwordHash)
+        : false;
+      if (!valid) {
+        res.status(401).json({ verified: false, error: 'Invalid legacy credentials.' });
+        return;
+      }
+      res.json({
+        verified: true,
+        role: 'owner',
+        name: ownerSnap.name,
+        phone: ownerSnap.phone,
+        whatsapp: ownerSnap.whatsapp,
+        policiesAcceptedAt: ownerSnap.policiesAcceptedAt,
+      });
+      return;
+    }
+
+    const db = await readDb();
+    const org = (db.organizers ?? []).find((o) => o.email.toLowerCase() === cleanEmail);
+    if (org) {
+      if (org.status === 'kicked') {
+        res.status(403).json({
+          verified: false,
+          code: 'ORGANIZER_KICKED',
+          error: org.kickedReason || 'Trip Organiser access suspended.',
+        });
+        return;
+      }
+      if (!org.passwordHash || !verifyPassword(password, org.passwordHash)) {
+        res.status(401).json({ verified: false, error: 'Invalid legacy credentials.' });
+        return;
+      }
+      res.json({
+        verified: true,
+        role: 'organizer',
+        name: org.contactPerson || org.businessName,
+        phone: org.phone,
+        whatsapp: org.whatsapp,
+        policiesAcceptedAt: org.policiesAcceptedAt,
+        organizer: sanitizeOrganizer(org),
+      });
+      return;
+    }
+
+    const legacyResult = await updateDb((writableDb) => {
+      const existing = writableDb.accounts.find((a) => a.email.toLowerCase() === cleanEmail);
+      if (!existing) {
+        return { status: 404 as const, error: 'No legacy account found.' } as const;
+      }
+      if (existing.isLocked) {
+        return {
+          status: 403 as const,
+          code: 'ACCOUNT_LOCKED',
+          error:
+            existing.lockedReason ||
+            'Your account is temporarily locked. Please contact SIK Safaris Owner to unlock access.',
+        } as const;
+      }
+      if (!existing.passwordHash || !verifyPassword(password, existing.passwordHash)) {
+        const nextAttempts = (existing.failedLoginAttempts ?? 0) + 1;
+        existing.failedLoginAttempts = nextAttempts;
+        return { status: 401 as const, error: 'Invalid legacy credentials.' } as const;
+      }
+      existing.failedLoginAttempts = 0;
+      return { status: 200 as const, account: existing } as const;
+    });
+
+    if ('error' in legacyResult) {
+      res.status(legacyResult.status).json({
+        verified: false,
+        code: 'code' in legacyResult ? legacyResult.code : undefined,
+        error: legacyResult.error,
+      });
+      return;
+    }
+
+    res.json({
+      verified: true,
+      role: 'client',
+      name: legacyResult.account.name,
+      phone: legacyResult.account.phone,
+      whatsapp: legacyResult.account.whatsapp,
+      inviteCodeUsed: legacyResult.account.inviteCodeUsed,
+      policiesAcceptedAt: legacyResult.account.policiesAcceptedAt,
+    });
+  });
+
   // Continue with Google or Apple ID (verifies Firebase ID token cryptographically)
   async function handleFirebaseSocialAuth(
     providerLabel: 'Google' | 'Apple ID',

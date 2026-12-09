@@ -15,6 +15,7 @@ import {
   EyeOff,
   Globe,
   KeyRound,
+  Loader2,
   Lock,
   LogIn,
   LogOut,
@@ -65,7 +66,10 @@ import {
   TripBooking,
   TripOrganizer,
 } from '../types/safari';
-import { getFriendlyUserErrorMessage } from '../utils/firebaseAuth';
+import {
+  currentFirebaseUserHasPasswordProvider,
+  getFriendlyUserErrorMessage,
+} from '../utils/firebaseAuth';
 
 function compressAvatarToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -339,6 +343,9 @@ export function SignInModal({
   const [activeDoc, setActiveDoc] = useState<'terms' | 'privacy' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [authProgressStage, setAuthProgressStage] = useState<
+    'idle' | 'authenticating' | 'syncing' | 'verified'
+  >('idle');
   const [nameSaveState, setNameSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window
@@ -413,11 +420,23 @@ export function SignInModal({
     setActiveDoc(null);
     setErrorMsg('');
     setSubmitting(false);
+    setAuthProgressStage('idle');
     setGoogleLoading(false);
     setAppleLoading(false);
     setOwnerToolsOpen(false);
     setNameSaveState('idle');
   }, [isOpen, initialOwnerTab, traveler, initialInviteCode]);
+
+  useEffect(() => {
+    if (!submitting) {
+      return;
+    }
+    setAuthProgressStage('authenticating');
+    const syncTimer = window.setTimeout(() => {
+      setAuthProgressStage((prev) => (prev === 'authenticating' ? 'syncing' : prev));
+    }, 900);
+    return () => window.clearTimeout(syncTimer);
+  }, [submitting]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -727,14 +746,19 @@ export function SignInModal({
       if (authOutcome && typeof authOutcome === 'object' && authOutcome.verificationRequired) {
         setAuthMode('signin');
         setPassword('');
+        setAuthProgressStage('idle');
         setInfoMsg(
           authOutcome.message ||
             'Verification email sent! Please click the link in your inbox, then sign in.'
         );
         return;
       }
+      setAuthProgressStage('verified');
+      await new Promise((resolve) => window.setTimeout(resolve, 260));
+      setAuthProgressStage('idle');
       onClose();
     } catch (err) {
+      setAuthProgressStage('idle');
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
       const msg = getFriendlyUserErrorMessage(err, 'Authentication failed. Please try again.');
@@ -3293,59 +3317,80 @@ export function SignInModal({
               </p>
             )}
 
-            {traveler && onChangePassword && (
-              <div className="rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#9FC999]" aria-hidden="true" />
-                    <span className="text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC]">
-                      Account Password
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChangePassOpen((prev) => !prev);
-                      setErrorMsg('');
-                    }}
-                    className="text-xs font-semibold text-[#2E502B] dark:text-[#9FC999] hover:underline cursor-pointer"
-                  >
-                    {changePassOpen ? 'Cancel' : 'Change password'}
-                  </button>
-                </div>
-
-                {changePassOpen && (
-                  <div className="space-y-2.5 pt-1">
-                    <input
-                      type="password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Current password"
-                      aria-label="Current password"
-                      className="w-full min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF2EC]"
-                    />
+            {traveler && onChangePassword && (() => {
+              const hasPasswordProvider = currentFirebaseUserHasPasswordProvider();
+              return (
+                <div className="rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-[#F8FAF7] dark:bg-[#1E261C] p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <input
-                        type="password"
-                        value={changeNewPassword}
-                        onChange={(e) => setChangeNewPassword(e.target.value)}
-                        placeholder="New password (min 6 chars)"
-                        aria-label="New password"
-                        className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF2EC]"
-                      />
-                      <button
-                        type="button"
-                        disabled={changePassLoading}
-                        onClick={handleChangePasswordAction}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        {changePassLoading ? 'Saving...' : 'Update'}
-                      </button>
+                      <KeyRound className="w-3.5 h-3.5 text-[#2E502B] dark:text-[#9FC999]" aria-hidden="true" />
+                      <span className="text-xs font-semibold text-[#181D17] dark:text-[#EEF2EC]">
+                        Account Password
+                      </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChangePassOpen((prev) => !prev);
+                        setErrorMsg('');
+                      }}
+                      className="text-xs font-semibold text-[#2E502B] dark:text-[#9FC999] hover:underline cursor-pointer"
+                    >
+                      {changePassOpen
+                        ? 'Cancel'
+                        : hasPasswordProvider
+                        ? 'Change password'
+                        : 'Set account password'}
+                    </button>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {changePassOpen && (
+                    <div className="space-y-2.5 pt-1">
+                      {hasPasswordProvider ? (
+                        <input
+                          type="password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          placeholder="Current password"
+                          aria-label="Current password"
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF2EC]"
+                        />
+                      ) : (
+                        <p className="text-[11px] text-[#4C5849] dark:text-[#A4B2A0]">
+                          You signed in with Google. Choose a password below to also sign in with email and password anywhere.
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="password"
+                          value={changeNewPassword}
+                          onChange={(e) => setChangeNewPassword(e.target.value)}
+                          placeholder={
+                            hasPasswordProvider
+                              ? 'New password (min 6 chars)'
+                              : 'Choose password (min 6 chars)'
+                          }
+                          aria-label="New password"
+                          className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#DCE3D9] dark:border-[#2E382B] bg-white dark:bg-[#151B14] text-xs text-[#181D17] dark:text-[#EEF2EC]"
+                        />
+                        <button
+                          type="button"
+                          disabled={changePassLoading}
+                          onClick={handleChangePasswordAction}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {changePassLoading
+                            ? 'Saving...'
+                            : hasPasswordProvider
+                            ? 'Update'
+                            : 'Save Password'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Terms & Conditions and Privacy Policy Consent Card (Sign-Up / First-Time Only) */}
             {authMode !== 'forgot' && needsPolicyConfirmation && (
@@ -3535,34 +3580,76 @@ export function SignInModal({
                   disabled={!isPoliciesAccepted || submitting}
                   className="safari-btn-hover flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#2B302A] hover:bg-[#1E221D] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold whitespace-nowrap cursor-pointer"
                 >
-                  <LogIn className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Saving...' : 'Update Profile'}</span>
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>{submitting ? 'Saving profile...' : 'Update Profile'}</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-4 pt-1">
                 <button
                   type="submit"
-                  disabled={(authMode !== 'forgot' && !isPoliciesAccepted) || submitting}
-                  className="w-full min-h-[44px] px-5 rounded-lg bg-[#EFECE6] hover:bg-white active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed text-[#181D17] text-sm font-semibold transition-all cursor-pointer shadow-sm"
+                  disabled={
+                    (authMode !== 'forgot' && !isPoliciesAccepted) ||
+                    submitting ||
+                    authProgressStage === 'verified'
+                  }
+                  aria-busy={submitting}
+                  className={`relative overflow-hidden w-full min-h-[44px] px-5 rounded-lg active:scale-[0.99] disabled:cursor-not-allowed text-sm font-semibold transition-all duration-200 cursor-pointer shadow-sm inline-flex items-center justify-center gap-2 ${
+                    authProgressStage === 'verified'
+                      ? 'bg-[#2E502B] text-white border border-[#537D4D]'
+                      : 'bg-[#EFECE6] hover:bg-white disabled:opacity-75 text-[#181D17]'
+                  }`}
                 >
-                  {submitting
-                    ? authMode === 'forgot'
-                      ? 'Sending reset email...'
-                      : portalType === 'organizer' && organizerAuthSubMode === 'apply'
-                      ? 'Submitting application...'
-                      : authMode === 'signup'
-                      ? 'Creating account...'
-                      : 'Signing in...'
-                    : authMode === 'forgot'
-                    ? 'Send Password Reset Email'
-                    : portalType === 'organizer' && organizerAuthSubMode === 'apply'
-                    ? 'Submit Trip Organiser Request'
-                    : portalType === 'organizer'
-                    ? 'Sign in to Organiser Dashboard'
-                    : authMode === 'signup'
-                    ? 'Create Account'
-                    : 'Sign In'}
+                  {authProgressStage === 'verified' ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[#86EFAC]" aria-hidden="true" />
+                      <span>Signed in! Opening dashboard...</span>
+                    </>
+                  ) : submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#2E502B]" aria-hidden="true" />
+                      <span>
+                        {authMode === 'forgot'
+                          ? 'Sending reset email...'
+                          : portalType === 'organizer' && organizerAuthSubMode === 'apply'
+                          ? authProgressStage === 'syncing'
+                            ? 'Sending verification email...'
+                            : 'Submitting application...'
+                          : authMode === 'signup'
+                          ? authProgressStage === 'syncing'
+                            ? 'Sending verification email...'
+                            : 'Creating account...'
+                          : authProgressStage === 'syncing'
+                          ? 'Verifying & syncing profile...'
+                          : 'Authenticating...'}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {authMode === 'forgot'
+                        ? 'Send Password Reset Email'
+                        : portalType === 'organizer' && organizerAuthSubMode === 'apply'
+                        ? 'Submit Trip Organiser Request'
+                        : portalType === 'organizer'
+                        ? 'Sign in to Organiser Dashboard'
+                        : authMode === 'signup'
+                        ? 'Create Account'
+                        : 'Sign In'}
+                    </span>
+                  )}
+
+                  {submitting && authProgressStage !== 'verified' && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-[#181D17]/12 overflow-hidden"
+                    >
+                      <span className="auth-progress-bar block h-full w-2/5 rounded-full bg-[#2E502B]" />
+                    </span>
+                  )}
                 </button>
 
                 {authMode !== 'forgot' &&
@@ -3582,24 +3669,28 @@ export function SignInModal({
                           onClick={handleGoogleSignInClick}
                           className="w-full min-h-[42px] px-4 rounded-lg border border-white/18 bg-[#191E15]/45 hover:bg-white/10 text-xs font-semibold text-[#F4F5F0] inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
                         >
-                          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="#4285F4"
-                              d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
-                            />
-                            <path
-                              fill="#34A853"
-                              d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24Z"
-                            />
-                            <path
-                              fill="#FBBC05"
-                              d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l4-3.1Z"
-                            />
-                            <path
-                              fill="#EA4335"
-                              d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.94 1.19 15.23 0 12 0A12 12 0 0 0 1.28 6.6l4 3.1c.95-2.84 3.6-4.95 6.72-4.95Z"
-                            />
-                          </svg>
+                          {googleLoading ? (
+                            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#9FC999]" aria-hidden="true" />
+                          ) : (
+                            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="#4285F4"
+                                d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+                              />
+                              <path
+                                fill="#34A853"
+                                d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24Z"
+                              />
+                              <path
+                                fill="#FBBC05"
+                                d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l4-3.1Z"
+                              />
+                              <path
+                                fill="#EA4335"
+                                d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.94 1.19 15.23 0 12 0A12 12 0 0 0 1.28 6.6l4 3.1c.95-2.84 3.6-4.95 6.72-4.95Z"
+                              />
+                            </svg>
+                          )}
                           <span>
                             {googleLoading ? 'Connecting with Google...' : 'Continue with Google'}
                           </span>
@@ -3613,9 +3704,13 @@ export function SignInModal({
                           onClick={handleAppleSignInClick}
                           className="w-full min-h-[42px] px-4 rounded-lg border border-white/25 bg-[#0A0C0A] hover:bg-[#171A17] text-xs font-semibold text-white inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
                         >
-                          <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43Zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45Z" />
-                          </svg>
+                          {appleLoading ? (
+                            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-white" aria-hidden="true" />
+                          ) : (
+                            <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43Zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45Z" />
+                            </svg>
+                          )}
                           <span>
                             {appleLoading ? 'Connecting with Apple ID...' : 'Continue with Apple'}
                           </span>

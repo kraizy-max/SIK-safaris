@@ -1317,7 +1317,9 @@ export async function signUpApi(payload: {
     );
   }
   if (isOwnerEmail(cleanEmail)) {
-    throw new Error('This email belongs to a SIK Safaris Owner account. Please use Sign In instead.');
+    throw new Error(
+      'This email belongs to a SIK Safaris Owner account. Click "Continue with Google" in Sign In (then set a password under Profile → Set Account Password), or use "Forgot password?" if you already set a Firebase password.'
+    );
   }
   if (!payload.phone || payload.phone.replace(/\D/g, '').length < 7) {
     throw new Error('Please provide a valid contact phone number.');
@@ -1370,11 +1372,108 @@ export async function signInApi(payload: {
   if (!isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.');
   if (!payload.password) throw new Error('Please enter your password.');
 
-  const fbUser = await signInWithEmailPassword(
-    cleanEmail,
-    payload.password,
-    Boolean(payload.keepSignedIn)
-  );
+  const rawLegacyBase = String(
+    ((import.meta.env ?? {}) as Record<string, string | undefined>).VITE_LEGACY_SERVER_URL || ''
+  )
+    .trim()
+    .replace(/\/$/, '');
+
+  let fbUser: Awaited<ReturnType<typeof signInWithEmailPassword>>;
+  try {
+    fbUser = await signInWithEmailPassword(
+      cleanEmail,
+      payload.password,
+      Boolean(payload.keepSignedIn)
+    );
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    const isCredentialMiss =
+      code === 'auth/invalid-credential' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/wrong-password';
+
+    if (isCredentialMiss && rawLegacyBase) {
+      try {
+        const legacyRes = await fetch(`${rawLegacyBase}/api/auth/legacy-verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password: payload.password }),
+        });
+        const legacyData = (await legacyRes.json().catch(() => null)) as {
+          verified?: boolean;
+          role?: 'owner' | 'organizer' | 'client';
+          name?: string;
+          phone?: string;
+          whatsapp?: string;
+          inviteCodeUsed?: string;
+          policiesAcceptedAt?: string;
+          error?: string;
+        } | null;
+
+        if (legacyRes.ok && legacyData?.verified) {
+          const now = new Date().toISOString();
+          saveLocalDraft(`${PENDING_SIGNUP_PREFIX}${cleanEmail}`, {
+            name: legacyData.name?.trim() || payload.name || cleanEmail.split('@')[0],
+            email: cleanEmail,
+            phone: legacyData.phone?.trim() || payload.phone?.trim() || undefined,
+            whatsapp: legacyData.whatsapp?.trim() || payload.whatsapp?.trim() || undefined,
+            inviteCode: legacyData.inviteCodeUsed || payload.inviteCode?.trim().toUpperCase() || undefined,
+            policiesAcceptedAt: legacyData.policiesAcceptedAt || now,
+          } satisfies PendingProfileDraft);
+
+          await signUpWithEmailPassword(
+            cleanEmail,
+            payload.password,
+            legacyData.name?.trim() || payload.name
+          );
+          await signOutFirebaseAuth();
+
+          return {
+            token: '',
+            role: legacyData.role || 'client',
+            traveler: {
+              name: legacyData.name?.trim() || cleanEmail.split('@')[0],
+              email: cleanEmail,
+              phone: legacyData.phone,
+              whatsapp: legacyData.whatsapp,
+              role: legacyData.role || 'client',
+            },
+            verificationRequired: true,
+            message:
+              'We matched your existing SIK Safaris account! A quick one-time verification link was sent to your inbox — click it, then sign in with this same password.',
+          };
+        }
+
+        if (legacyRes.status === 403 && legacyData?.error) {
+          throw makeHttpLikeError(legacyData.error, code);
+        }
+      } catch (migrationErr) {
+        if (
+          migrationErr instanceof Error &&
+          (migrationErr.message.includes('locked') || migrationErr.message.includes('suspended'))
+        ) {
+          throw migrationErr;
+        }
+      }
+    }
+
+    if (isOwnerEmail(cleanEmail) && isCredentialMiss) {
+      throw makeHttpLikeError(
+        'Your old server password is not saved in Firebase Authentication. Click "Continue with Google" below to open your Owner dashboard immediately — then add an email password under Profile → Set Account Password, or click "Forgot password?" if you already created one in Firebase.',
+        code
+      );
+    }
+
+    if (isCredentialMiss) {
+      throw makeHttpLikeError(
+        'Invalid email or password, or your account has not been linked to Firebase login yet. If you signed in on the earlier server, click "Sign up" below with your same email (your existing profile & bookings stay intact once verified), use "Continue with Google", or click "Forgot password?".',
+        code
+      );
+    }
+
+    throw err;
+  }
 
   if (!fbUser.emailVerified) {
     await resendVerificationEmailForCurrentUser().catch(() => {});

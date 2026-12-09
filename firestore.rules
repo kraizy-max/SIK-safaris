@@ -783,14 +783,14 @@ service cloud.firestore {
       allow update: if isVerifiedUser() && isValidId(clientId) && isValidClient(incoming()) &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
           isAdmin() || (
-            existing().uid == request.auth.uid &&
-            incoming().uid == existing().uid &&
+            (existing().uid == request.auth.uid || isSameEmail(existing().email)) &&
+            incoming().uid == request.auth.uid &&
             incoming().email == existing().email &&
             incoming().isLocked == existing().isLocked &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'phone', 'whatsapp', 'avatarUrl',
+              'uid', 'name', 'phone', 'whatsapp', 'avatarUrl',
               'invitedByOrganizerId', 'invitedByOrganizerName', 'inviteCodeUsed',
-              'policiesAcceptedAt', 'lastSignedInAtIso', 'updatedAt'
+              'emailVerifiedAt', 'policiesAcceptedAt', 'lastSignedInAtIso', 'updatedAt'
             ])
           )
         );

@@ -186,6 +186,8 @@ import {
 import {
   getFirebaseCurrentUser,
   getFriendlyUserErrorMessage,
+  isAppleSignInConfigured,
+  isGoogleSignInConfigured,
   signInWithApplePopup,
   signInWithGooglePopup,
   signOutFirebaseAuth,
@@ -2136,7 +2138,9 @@ export default function App() {
   ) => {
     const providerLabel = provider === 'apple' ? 'Apple ID' : 'Google';
     const firebaseUser =
-      provider === 'apple' ? await signInWithApplePopup() : await signInWithGooglePopup();
+      provider === 'apple'
+        ? await signInWithApplePopup(payload.keepSignedIn)
+        : await signInWithGooglePopup(payload.keepSignedIn);
     const apiFn = provider === 'apple' ? appleSignInApi : googleSignInApi;
     const authResult = await apiFn({
       idToken: firebaseUser.idToken,
@@ -4733,8 +4737,8 @@ export default function App() {
         onClose={() => setSignInOpen(false)}
         onAuthenticate={handleAuthenticate}
         onOrganizerApply={handleOrganizerApply}
-        onGoogleSignIn={handleGoogleSignIn}
-        onAppleSignIn={handleAppleSignIn}
+        onGoogleSignIn={isGoogleSignInConfigured() ? handleGoogleSignIn : undefined}
+        onAppleSignIn={isAppleSignInConfigured() ? handleAppleSignIn : undefined}
         onRequestPasswordReset={handleRequestPasswordReset}
         onChangePassword={handleChangePassword}
         onUnlockClientAccount={isOwner ? handleUnlockClientAccount : undefined}

@@ -14,8 +14,36 @@ async function startServer(): Promise<void> {
 
   const app = express();
   app.set('trust proxy', true);
-  app.use((_req, res, next) => {
+  const allowedOrigins = new Set(
+    [
+      'https://sik-safaris.pages.dev',
+      'http://localhost:3000',
+      'http://localhost:5173',
+      ...(process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',') : []),
+    ]
+      .map((o) => o.trim().replace(/\/$/, ''))
+      .filter(Boolean)
+  );
+
+  app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=*');
+    const requestOrigin = String(req.headers.origin || '').trim().replace(/\/$/, '');
+    if (
+      requestOrigin &&
+      (allowedOrigins.has(requestOrigin) ||
+        requestOrigin.endsWith('.sik-safaris.pages.dev') ||
+        requestOrigin.endsWith('.run.app'))
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     next();
   });
   app.use(express.json({ limit: '5mb' }));

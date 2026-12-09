@@ -651,10 +651,17 @@ export function MobileQrScannerModal({
                     >
                       <span
                         aria-hidden="true"
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
-                        }`}
-                      />
+                        className="relative inline-flex w-2.5 h-2.5 items-center justify-center shrink-0"
+                      >
+                        {isOnline && (
+                          <span className="status-dot-pulse absolute inset-0 rounded-full bg-[#22C55E]" />
+                        )}
+                        <span
+                          className={`relative w-2 h-2 rounded-full ${
+                            isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                          }`}
+                        />
+                      </span>
                       {isOnline ? (
                         <Wifi className="w-3 h-3 shrink-0" aria-hidden="true" />
                       ) : (
@@ -711,10 +718,17 @@ export function MobileQrScannerModal({
                     >
                       <span
                         aria-hidden="true"
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
-                        }`}
-                      />
+                        className="relative inline-flex w-2.5 h-2.5 items-center justify-center shrink-0"
+                      >
+                        {isOnline && (
+                          <span className="status-dot-pulse absolute inset-0 rounded-full bg-[#22C55E]" />
+                        )}
+                        <span
+                          className={`relative w-2 h-2 rounded-full ${
+                            isOnline ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                          }`}
+                        />
+                      </span>
                       {isOnline ? (
                         <Wifi className="w-3 h-3 shrink-0" aria-hidden="true" />
                       ) : (
